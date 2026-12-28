@@ -22,7 +22,7 @@ if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
 # Ensure UTF-8 I/O on Windows terminals
-for _stream in (sys.stdout, sys.stderr):
+for _stream in (sys.stdin, sys.stdout, sys.stderr):
     try:
         _stream.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
@@ -62,12 +62,15 @@ def _compile_source(source: str) -> Tuple[str, List[Dict[str, Any]]]:
     wrapped, line_offset = _wrap_arena_bot_if_needed(source)
     py_code, raw_errors = compile_algo(wrapped)
 
+    from compiler.diagnostics import explain
+
     errors: List[Dict[str, Any]] = []
-    for err in raw_errors or []:
+    for err in explain(wrapped, raw_errors, compile_algo):
         if isinstance(err, dict):
             item = {
                 "line": int(err.get("line") or 1),
                 "column": int(err.get("column") or 0),
+                "code": err.get("code"),
                 "type": str(err.get("type") or "Erreur"),
                 "message": str(err.get("message") or "Erreur de compilation"),
             }
@@ -141,7 +144,7 @@ def _write_trace_event(trace_fp: Any, event_obj: Dict[str, Any]) -> None:
         pass
 
 
-def cmd_run(file_arg: str, trace_out: Optional[str] = None) -> int:
+def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 1000000) -> int:
     abs_path = os.path.abspath(file_arg)
     file_name = os.path.basename(abs_path)
     print(f"=== AlgoCompiler : {file_name} ===")
@@ -201,7 +204,7 @@ def cmd_run(file_arg: str, trace_out: Optional[str] = None) -> int:
             if trace_fp is not None:
                 from compiler.debugger import TraceRunner, extract_runtime_snapshot
 
-                tracer = TraceRunner()
+                tracer = TraceRunner(max_steps=max_steps)
                 step_counter = [0]
 
                 def on_step(step: Dict[str, Any]) -> None:
@@ -304,14 +307,24 @@ def main() -> int:
         default=None,
         help="Write JSONL execution trace snapshots for the VS Code inspector",
     )
+    parser.add_argument("--max-steps", type=int, default=1000000, help="Trace execution budget")
+    parser.add_argument("--keep-open", action="store_true", help="Keep the VS Code terminal visible")
     args = parser.parse_args()
+    if args.max_steps < 1:
+        parser.error("--max-steps must be positive")
 
     if args.check is not None:
         return cmd_check(args.check)
     if args.transpile is not None:
         return cmd_transpile(args.transpile)
     if args.run is not None:
-        return cmd_run(args.run, trace_out=args.trace_out)
+        status = cmd_run(args.run, trace_out=args.trace_out, max_steps=args.max_steps)
+        if args.keep_open and sys.stdin.isatty():
+            try:
+                input("Appuyez sur Entrée pour fermer le terminal.")
+            except (EOFError, KeyboardInterrupt):
+                pass
+        return status
     return 1
 
 

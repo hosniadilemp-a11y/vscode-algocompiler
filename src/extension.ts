@@ -1,3 +1,4 @@
+import { registerEditing } from './editor';
 import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -7,6 +8,7 @@ import { AlgoCompletionProvider, AlgoHoverProvider } from './completion';
 import { AlgoVariablesViewProvider, VariablesMap } from './variablesView';
 
 interface CompilerError {
+    code?: string;
     line: number;
     column: number;
     type: string;
@@ -50,13 +52,6 @@ function getPythonCommand(): string {
 
 function getCompilerCliPath(context: vscode.ExtensionContext): string {
     return path.join(context.extensionPath, 'python', 'compiler_cli.py');
-}
-
-function quoteShellArg(arg: string): string {
-    if (process.platform === 'win32') {
-        return `"${arg.replace(/"/g, '\\"')}"`;
-    }
-    return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
 function stopTraceWatcher(cleanupFile = true): void {
@@ -257,6 +252,7 @@ function runCompilerCheck(
             }
         });
 
+        proc.stdin.on('error', () => { /* handled by process close/error */ });
         proc.stdin.write(sourceText, 'utf8');
         proc.stdin.end();
     });
@@ -271,15 +267,22 @@ async function checkDocument(
         return undefined;
     }
 
+    const version = document.version;
     const result = await runCompilerCheck(context, document.getText());
+    if (document.isClosed || document.version !== version) { return undefined; }
     const diagnostics: vscode.Diagnostic[] = [];
 
     for (const err of result.errors || []) {
         const lineIndex = Math.max(0, Math.min(document.lineCount - 1, (err.line || 1) - 1));
         const lineObj = document.lineAt(lineIndex);
-        const startChar = Math.max(0, Math.min(lineObj.text.length, err.column || lineObj.firstNonWhitespaceCharacterIndex));
-        const endChar = Math.max(startChar + 1, lineObj.text.length);
-        const range = new vscode.Range(lineIndex, startChar, lineIndex, Math.min(endChar, lineObj.text.length || 1));
+        // PLY reports 1-based Unicode code points. VS Code uses 0-based UTF-16.
+        const offset = err.column ? Array.from(lineObj.text).slice(0, err.column - 1).join('').length
+                                   : lineObj.firstNonWhitespaceCharacterIndex;
+        const missing = err.code === 'E2.semicolon';
+        const startChar = missing ? Math.max(0, offset - 1) : offset;
+        const endChar = missing ? offset : Math.min(lineObj.text.length, offset +
+            (lineObj.text.slice(offset).match(/^\w+/)?.[0].length || 1));
+        const range = new vscode.Range(lineIndex, startChar, lineIndex, endChar);
 
         const diag = new vscode.Diagnostic(
             range,
@@ -287,6 +290,7 @@ async function checkDocument(
             vscode.DiagnosticSeverity.Error
         );
         diag.source = 'AlgoCompiler';
+        if (err.code) { diag.code = err.code; }
         diagnostics.push(diag);
     }
 
@@ -310,6 +314,7 @@ async function checkDocument(
 }
 
 function scheduleCheck(context: vscode.ExtensionContext, document: vscode.TextDocument): void {
+    if (document.languageId !== 'algo') { return; }
     const cfg = vscode.workspace.getConfiguration('algocompiler');
     if (!cfg.get<boolean>('checkOnType', true)) {
         return;
@@ -347,16 +352,22 @@ async function runCurrentAlgo(context: vscode.ExtensionContext): Promise<void> {
         return;
     }
 
+    if (variablesProvider?.isRunning()) {
+        algoTerminal?.show();
+        vscode.window.showWarningMessage('Une exécution est en cours. Arrêtez-la avec Ctrl+C avant de relancer.');
+        return;
+    }
     if (doc.isUntitled) {
         vscode.window.showWarningMessage('Enregistrez d’abord votre fichier (.algo) avant de l’exécuter.');
         await vscode.commands.executeCommand('workbench.action.files.save');
         if (doc.isUntitled) {
             return;
         }
-    } else if (doc.isDirty) {
-        await doc.save();
+    } else if (doc.isDirty && !(await doc.save())) {
+        return;
     }
 
+    if (!vscode.workspace.isTrusted) { return; }
     const pythonCmd = getPythonCommand();
     const cliPath = getCompilerCliPath(context);
     const filePath = doc.fileName;
@@ -371,19 +382,18 @@ async function runCurrentAlgo(context: vscode.ExtensionContext): Promise<void> {
     }
     startTraceWatcher(traceFile);
 
-    if (!algoTerminal || algoTerminal.exitStatus !== undefined) {
-        algoTerminal = vscode.window.createTerminal({
-            name: 'AlgoCompiler',
-            cwd: path.dirname(filePath),
-        });
-    }
-
+    const maxSteps = vscode.workspace.getConfiguration('algocompiler').get<number>('maxSteps', 1000000);
+    // Pass arguments directly to Python for consistent quoting and interactive Lire().
+    algoTerminal?.dispose();
+    algoTerminal = vscode.window.createTerminal({
+        name: 'AlgoCompiler',
+        cwd: path.dirname(filePath),
+        shellPath: pythonCmd,
+        shellArgs: ['-u', cliPath, '--run', filePath, '--trace-out', traceFile, '--max-steps', String(maxSteps), '--keep-open'],
+        isTransient: true,
+        message: 'AlgoCompiler · Ctrl+C pour interrompre',
+    });
     algoTerminal.show(true);
-    const cmd =
-        process.platform === 'win32'
-            ? `& ${quoteShellArg(pythonCmd)} ${quoteShellArg(cliPath)} --run ${quoteShellArg(filePath)} --trace-out ${quoteShellArg(traceFile)}`
-            : `${quoteShellArg(pythonCmd)} ${quoteShellArg(cliPath)} --run ${quoteShellArg(filePath)} --trace-out ${quoteShellArg(traceFile)}`;
-    algoTerminal.sendText(cmd, true);
 }
 
 async function showGeneratedPython(context: vscode.ExtensionContext): Promise<void> {
@@ -412,7 +422,13 @@ async function showGeneratedPython(context: vscode.ExtensionContext): Promise<vo
         stderr += chunk.toString('utf8');
     });
 
+    let failed = false;
+    proc.on('error', () => {
+        failed = true;
+        vscode.window.showErrorMessage('Python introuvable. Vérifiez algocompiler.pythonPath.');
+    });
     proc.on('close', async (code) => {
+        if (failed) { return; }
         if (code !== 0) {
             vscode.window.showErrorMessage(`Compilation échouée : ${stderr.trim() || 'Vérifiez vos erreurs.'}`);
             void checkDocument(context, editor.document);
@@ -428,11 +444,13 @@ async function showGeneratedPython(context: vscode.ExtensionContext): Promise<vo
         });
     });
 
+    proc.stdin.on('error', () => { /* handled by process close/error */ });
     proc.stdin.write(sourceText, 'utf8');
     proc.stdin.end();
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+    registerEditing(context);
     diagnosticCollection = vscode.languages.createDiagnosticCollection('algocompiler');
     context.subscriptions.push(diagnosticCollection);
 
@@ -504,6 +522,9 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.workspace.onDidSaveTextDocument((doc) => void checkDocument(context, doc)),
         vscode.workspace.onDidChangeTextDocument((event) => scheduleCheck(context, event.document)),
         vscode.workspace.onDidCloseTextDocument((doc) => {
+            const key = doc.uri.toString();
+            clearTimeout(debounceTimers.get(key));
+            debounceTimers.delete(key);
             diagnosticCollection.delete(doc.uri);
             if (lastActiveAlgoDocument === doc) {
                 lastActiveAlgoDocument = undefined;

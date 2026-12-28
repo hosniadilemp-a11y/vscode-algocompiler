@@ -52,7 +52,7 @@ const KEYWORD_DOCS: Record<string, string> = {
     longueur: 'Retourne le nombre de caractères d’une chaîne.\n\n`Longueur(s) : Entier`',
     concat: 'Concatène deux chaînes de caractères.\n\n`Concat(s1, s2) : Chaine`',
     souschaine: 'Extrait une sous-chaîne.\n\n`SousChaine(s, debut, longueur) : Chaine`',
-    allouer: 'Alloue dynamiquement de la mémoire pour un pointeur.\n\n`Allouer(p);`',
+    allouer: 'Alloue dynamiquement de la mémoire pour un pointeur.\n\n`p := Allouer(Taille(Entier));`',
     liberer: 'Libère la mémoire allouée dynamiquement pour un pointeur.\n\n`Liberer(p);`',
     taille: 'Retourne la taille d’une structure ou d’un type.',
     abs: 'Retourne la valeur absolue d’un nombre.',
@@ -69,7 +69,7 @@ const KEYWORDS = [
     'TantQue', 'FinTantQue',
     'Repeter', 'Jusqua',
     'Fonction', 'Procedure', 'Retourner',
-    'Tableau', 'Matrice', 'Pointeur', 'Fichier',
+    'Tableau',
 ];
 
 const TYPES = ['Entier', 'Reel', 'Chaine', 'Booleen', 'Caractere'];
@@ -80,7 +80,9 @@ const BUILTINS: Array<{ name: string; snippet: string; detail: string }> = [
     { name: 'Longueur', snippet: 'Longueur($1)', detail: '(Chaine) : Entier' },
     { name: 'Concat', snippet: 'Concat($1, $2)', detail: '(Chaine, Chaine) : Chaine' },
     { name: 'SousChaine', snippet: 'SousChaine($1, $2, $3)', detail: '(Chaine, Entier, Entier) : Chaine' },
-    { name: 'Allouer', snippet: 'Allouer($1);', detail: 'Allouer mémoire dynamique' },
+    { name: 'Allouer', snippet: 'Allouer(Taille($1))', detail: 'Allouer mémoire dynamique' },
+    { name: 'Taille', snippet: 'Taille($1)', detail: 'Taille d’un type' },
+    { name: 'Ascii', snippet: 'Ascii($1)', detail: 'Code d’un caractère' },
     { name: 'Liberer', snippet: 'Liberer($1);', detail: 'Libérer mémoire dynamique' },
     { name: 'Abs', snippet: 'Abs($1)', detail: 'Valeur absolue' },
     { name: 'Sqrt', snippet: 'Sqrt($1)', detail: 'Racine carrée' },
@@ -92,19 +94,20 @@ const BUILTINS: Array<{ name: string; snippet: string; detail: string }> = [
 const CONSTANTS = ['Vrai', 'Faux', 'NIL'];
 const OPERATORS = ['Mod', 'Div', 'Et', 'Ou', 'Non'];
 
-function parseAlgoDocument(text: string): ParsedDocument {
+export function parseAlgoDocument(text: string): ParsedDocument {
+    text = text.replace(/"[^"\r\n]*"|'[^'\r\n]*'|\/\/.*|#(?!\d).*/g, ' ');
     const recordTypes = new Map<string, RecordField[]>();
     const variables = new Map<string, string>();
     const functions = new Map<string, { kind: 'Fonction' | 'Procedure'; signature: string }>();
 
     // 1. Record types: Type Nom = Enregistrement ... Fin;
-    const typeRegex = /^\s*Type\s+([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*)\s*=\s*Enregistrement([\s\S]*?)^\s*Fin\s*;/gim;
+    const typeRegex = /^\s*Type\s+([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)\s*=\s*Enregistrement([\s\S]*?)^\s*Fin\s*;/gim;
     let tm: RegExpExecArray | null;
     while ((tm = typeRegex.exec(text)) !== null) {
         const typeName = tm[1];
         const body = tm[2] || '';
         const fields: RecordField[] = [];
-        const fieldRegex = /([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*)\s*(?:\[[^\]]+\])?\s*:\s*([\^a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*)/g;
+        const fieldRegex = /([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)\s*(?:\[[^\]]+\])?\s*:\s*([\^a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)/g;
         let fm: RegExpExecArray | null;
         while ((fm = fieldRegex.exec(body)) !== null) {
             fields.push({ name: fm[1], type: fm[2] });
@@ -113,7 +116,7 @@ function parseAlgoDocument(text: string): ParsedDocument {
     }
 
     // 2. Var blocks
-    const varBlockRegex = /^\s*Var\b([\s\S]*?)(?=^\s*(?:Debut|Const|Type|Fonction|Procedure|Algorithme)\b|$)/gim;
+    const varBlockRegex = /^\s*Var\b([\s\S]*?)(?=^\s*(?:Debut|Const|Type|Fonction|Procedure|Algorithme)\b|(?![\s\S]))/gim;
     let vm: RegExpExecArray | null;
     while ((vm = varBlockRegex.exec(text)) !== null) {
         const block = vm[1] || '';
@@ -129,7 +132,7 @@ function parseAlgoDocument(text: string): ParsedDocument {
                 continue;
             }
             for (const rawName of namesPart.split(',')) {
-                const nameMatch = rawName.trim().match(/^([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*)/);
+                const nameMatch = rawName.trim().match(/^([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)/);
                 if (nameMatch) {
                     variables.set(nameMatch[1], typePart);
                 }
@@ -138,7 +141,7 @@ function parseAlgoDocument(text: string): ParsedDocument {
     }
 
     // 3. Functions & Procedures (+ their parameters)
-    const fnRegex = /^\s*(Fonction|Procedure)\s+([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*)\s*\(([^)]*)\)(?:\s*:\s*([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*))?/gim;
+    const fnRegex = /^\s*(Fonction|Procedure)\s+([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)\s*\(([^)]*)\)(?:\s*:\s*([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*))?/gim;
     let fm: RegExpExecArray | null;
     while ((fm = fnRegex.exec(text)) !== null) {
         const kind = fm[1].toLowerCase() === 'fonction' ? 'Fonction' : 'Procedure';
@@ -148,7 +151,7 @@ function parseAlgoDocument(text: string): ParsedDocument {
         functions.set(fnName, { kind, signature: `${kind} ${fnName}(${params})${retType}` });
 
         for (const p of params.split(',')) {
-            const pMatch = p.trim().match(/^(?:Var\s+)?([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*)(?:\[[^\]]*\])*\s*:\s*(.+)$/i);
+            const pMatch = p.trim().match(/^(?:Var\s+)?([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)(?:\[[^\]]*\])*\s*:\s*(.+)$/i);
             if (pMatch) {
                 variables.set(pMatch[1], pMatch[2].trim());
             }
@@ -168,7 +171,7 @@ export class AlgoCompletionProvider implements vscode.CompletionItemProvider {
         const linePrefix = document.lineAt(position).text.slice(0, position.character);
 
         // Field completion after `var.` or `ptr->`
-        const memberMatch = linePrefix.match(/([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*)(?:\[[^\]]*\])?(?:\.|->)[a-zA-ZÀ-ÿ0-9_-]*$/);
+        const memberMatch = linePrefix.match(/([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)(?:\[[^\]]*\])?(?:\.|->)[a-zA-ZÀ-ÿ0-9_]*$/);
         if (memberMatch) {
             const varName = memberMatch[1];
             const rawType = parsed.variables.get(varName);
@@ -253,7 +256,7 @@ export class AlgoHoverProvider implements vscode.HoverProvider {
         document: vscode.TextDocument,
         position: vscode.Position
     ): vscode.Hover | undefined {
-        const range = document.getWordRangeAtPosition(position, /[a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_-]*/);
+        const range = document.getWordRangeAtPosition(position, /[a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*/);
         if (!range) {
             return undefined;
         }

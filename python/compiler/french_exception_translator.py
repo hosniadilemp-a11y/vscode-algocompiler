@@ -100,9 +100,9 @@ def translate_exception(exc, py_code="", algo_code="", include_lineno=False):
     prefix = f"Ligne {lineno} " if (include_lineno and lineno is not None) else ""
 
     if isinstance(exc, (TimeoutError,)):
-        return f"{prefix}[E4.1] Boucle infinie détectée (Temps/Instructions dépassés)."
+        return f"{prefix}[E4.1] Limite d’exécution atteinte. Vérifiez les boucles ou augmentez algocompiler.maxSteps."
     elif "Limite d'exécution dépassée" in raw_msg or "boucle infinie" in raw_msg:
-        return f"{prefix}[E4.1] Boucle infinie détectée (Temps/Instructions dépassés)."
+        return f"{prefix}[E4.1] Limite d’exécution atteinte. Vérifiez les boucles ou augmentez algocompiler.maxSteps."
     elif isinstance(exc, RecursionError):
         return f"{prefix}[E4.2] Erreur de récursion infinie (Trop d'appels de sous-programmes)."
     elif isinstance(exc, MemoryError):

@@ -3,27 +3,79 @@
     "lineComment": "//"
   },
   "brackets": [
-    ["(", ")"],
-    ["[", "]"],
-    ["{", "}"]
+    [
+      "(",
+      ")"
+    ],
+    [
+      "[",
+      "]"
+    ],
+    [
+      "{",
+      "}"
+    ]
   ],
   "autoClosingPairs": [
-    { "open": "(", "close": ")" },
-    { "open": "[", "close": "]" },
-    { "open": "{", "close": "}" },
-    { "open": "\"", "close": "\"", "notIn": ["string"] },
-    { "open": "'", "close": "'", "notIn": ["string", "comment"] }
+    {
+      "open": "(",
+      "close": ")"
+    },
+    {
+      "open": "[",
+      "close": "]"
+    },
+    {
+      "open": "{",
+      "close": "}"
+    },
+    {
+      "open": "\"",
+      "close": "\"",
+      "notIn": [
+        "string"
+      ]
+    },
+    {
+      "open": "'",
+      "close": "'",
+      "notIn": [
+        "string",
+        "comment"
+      ]
+    }
   ],
   "surroundingPairs": [
-    ["(", ")"],
-    ["[", "]"],
-    ["{", "}"],
-    ["\"", "\""],
-    ["'", "'"]
+    [
+      "(",
+      ")"
+    ],
+    [
+      "[",
+      "]"
+    ],
+    [
+      "{",
+      "}"
+    ],
+    [
+      "\"",
+      "\""
+    ],
+    [
+      "'",
+      "'"
+    ]
   ],
   "indentationRules": {
-    "increaseIndentPattern": "(?i)^\\s*(Debut|Alors|Sinon|Faire|Repeter|Type\\s+.*=\\s*Enregistrement|Var|Const)\\b.*$",
-    "decreaseIndentPattern": "(?i)^\\s*(Fin\\.?|Fin;|Fsi|FinSi|Fin\\s+Si|FinPour|Fin\\s+Pour|FinTantQue|Fin\\s+Tant\\s+Que|Sinon|Jusqua|Jusqu'a)\\b.*$"
+    "increaseIndentPattern": {
+      "pattern": "^\\s*(?:(?:Debut|Sinon|Repeter|Var|Const)\\b|Type\\s+.*=\\s*Enregistrement\\b|(?:Si|Pour|Tant\\s*Que)\\b.*\\b(?:Alors|Faire)\\s*(?://.*)?$)",
+      "flags": "i"
+    },
+    "decreaseIndentPattern": {
+      "pattern": "^\\s*(?:Fin(?:Si|Pour|TantQue)?|Fsi|Sinon|Jusqua|Debut|Var|Const|Type|Fonction|Procedure|Algorithme)\\b",
+      "flags": "i"
+    }
   },
   "wordPattern": "[a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*"
 }

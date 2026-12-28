@@ -306,7 +306,7 @@ def extract_runtime_snapshot(
 class TraceRunner:
     """Execute transpiled AlgoCompiler code under sys.settrace and emit deduplicated snapshots."""
 
-    def __init__(self, max_steps: int = 50000, max_snapshots: int = 500):
+    def __init__(self, max_steps: int = 1000000, max_snapshots: int = 500):
         self.steps: List[Dict[str, Any]] = []
         self.step_count = 0
         self.max_steps = max_steps
@@ -326,7 +326,12 @@ class TraceRunner:
     def trace_lines(self, frame: Any, event: str, arg: Any) -> Any:
         self.step_count += 1
         if self.step_count > self.max_steps:
-            raise RuntimeError("Limite d'exécution dépassée (possible boucle infinie)")
+            raise TimeoutError("Limite d'exécution dépassée")
+
+        # Once replay is full, keep the execution guard but skip expensive snapshots.
+        # The CLI records the final state and any subsequent interactive reads.
+        if len(self.steps) >= self.max_snapshots:
+            return self.trace_lines
 
         if event not in ("line", "return"):
             return self.trace_lines

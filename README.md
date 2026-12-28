@@ -1,40 +1,39 @@
-# AlgoCompiler for Visual Studio Code
+# AlgoCompiler pour Visual Studio Code
 
-Full language support, live error diagnostics, IntelliSense, snippets, and one-click interactive execution for the French Algorithmic Language (`.algo`), powered by **AlgoCompiler**.
+Écrivez et exécutez vos algorithmes en français dans des fichiers `.algo`. Python 3.8 ou plus récent suffit. Le compilateur et PLY sont inclus.
 
-## Features
+## Premier programme
 
-- **Syntax Highlighting** for `.algo` files (`Algorithme`, `Var`, `Const`, `Type ... = Enregistrement`, `Si ... Alors ... Sinon ... Fsi`, `Pour ... Faire ... FinPour`, `TantQue ... FinTantQue`, `Repeter ... Jusqua`, `Fonction`, `Procedure`, types, built-ins, operators, pointers `^` / `->`).
-- **One-Click Execution (`▶ Run Algo` / `Ctrl+Alt+R`)**: Runs your `.algo` file directly in VS Code's integrated terminal with full interactive `Lire()` and `Ecrire()` support.
-- **Live Error Squiggles**: Real-time syntax and semantic error checking while you type and on save.
-- **Show Generated Python**: Inspect the transpiled Python code side-by-side (`AlgoCompiler: Show Generated Python Code`).
-- **IntelliSense & Hover Docs**: Autocomplete for keywords, types, built-in functions, declared variables, functions, procedures, and `Enregistrement` fields (`etudiant.` / `ptr->`).
-- **Smart Snippets**: Type `algo`, `pour`, `si`, `sisinon`, `tantque`, `repeter`, `fonction`, `procedure`, `type`, or `arenabot` and press `Tab`.
-- **Zero `pip install` Required**: Bundles AlgoCompiler's parser and `ply` inside the extension — only Python 3 is needed.
+Créer `bonjour.algo`, enregistrer puis cliquer sur **▶ Run Algo** ou utiliser `Ctrl+Alt+R` (`Cmd+Alt+R` sur Mac).
 
-## Requirements
-
-- **Python 3.8+** available on your system `PATH` (or configured via `algocompiler.pythonPath`).
-
-## Extension Settings
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `algocompiler.pythonPath` | `""` (auto) | Custom path to Python 3 executable. |
-| `algocompiler.checkOnType` | `true` | Enable live syntax/type checking while typing. |
-| `algocompiler.compileTimeoutMs` | `5000` | Timeout in ms for background diagnostics. |
-
-## Quick Example
-
-```algo
+~~~algo
 Algorithme Bonjour;
 Var
-    nom : Chaine;
+    nom[50] : Chaine;
 Debut
-    Ecrire("Votre nom : ");
+    Ecrire("Votre nom ?");
     Lire(nom);
     Ecrire("Bonjour ", nom, " !");
 Fin.
-```
+~~~
 
-Press **`▶` (Run Algo)** in the top-right editor bar or **`Ctrl+Alt+R`** to run!
+## Pendant le TP
+
+- **Suggestions** — `Ctrl+Espace` complète les variables, procédures, fonctions et champs après `e.` ou `p->`. Les modèles `algo`, `pour`, `si`, `sisinon`, `tantque`, `repeter`, `fonction`, `procedure`, `type` et `arenabot` fonctionnent avec `Tab`.
+- **Diagnostic** — survolez le soulignement ou ouvrez le panneau Problèmes. Pour un point-virgule manquant, `Ctrl+.` propose une correction si elle permet de compiler.
+- **Formatage** — utilisez la commande *Mettre le document en forme* pour réindenter le code.
+- **Mémoire** — cliquez sur AlgoCompiler dans la barre d’activité pour suivre les valeurs, les adresses simulées et le tas. Les commandes de relecture parcourent jusqu’à 500 instantanés, état final compris.
+- **Python** — utilisez *AlgoCompiler: Show Generated Python Code* pour examiner la traduction.
+
+L’exécution est locale. Lancez uniquement les programmes de confiance. Le terminal attend les entrées de `Lire()`. Utilisez `Ctrl+C` pour interrompre un programme.
+
+## Réglages
+
+| Option | Valeur initiale | Rôle |
+|---|---|---|
+| `algocompiler.pythonPath` | vide | Chemin de Python. Par défaut `python` sous Windows et `python3` ailleurs. |
+| `algocompiler.checkOnType` | `true` | Vérifier le code pendant la saisie. |
+| `algocompiler.compileTimeoutMs` | 5000 | Délai maximal des vérifications en millisecondes. |
+| `algocompiler.maxSteps` | 1000000 | Budget d’événements Python pour une exécution avec inspection. Une instruction peut produire plusieurs événements. |
+
+[Exemples de cours](https://github.com/hosniadilemp-a11y/vscode-algocompiler/tree/main/test_chapters) · [Signaler un problème](https://github.com/hosniadilemp-a11y/vscode-algocompiler/issues)

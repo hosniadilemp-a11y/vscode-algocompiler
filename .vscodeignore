@@ -13,3 +13,9 @@ python/parser.out
 test_chapters/**
 TESTING_AND_PUBLISH_GUIDE.md
 *.vsix
+
+tests/**
+.github/**
+**/__pycache__/**
+**/*.pyc
+images/publisher-logo.*

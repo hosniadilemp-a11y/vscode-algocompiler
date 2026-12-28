@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1] - 2026-12-28
+- Complétion des blocs Var, enregistrements et pointeurs. Formatage du document et indentation automatique.
+- Diagnostics en français et correction du point-virgule après vérification.
+- Prise en charge de la soustraction sans espace, des constantes numériques, du passage de tableaux aux procédures sur pointeurs et de l’écriture via une adresse calculée.
+- Budget d’exécution configurable, indépendant de l’historique de 500 instantanés.
+- Tests du compilateur, des exemples de cours et de l’éditeur.
+
 ## [1.1.0] - 2026-12-07
 - Added dedicated **AlgoCompiler** icon in the VS Code left Activity Bar.
 - Added **Inspecteur de Variables** sidebar panel (`Variable`, `Valeur`, `Adresse`, `Type`, `Taille`) matching the AlgoCompiler web IDE.

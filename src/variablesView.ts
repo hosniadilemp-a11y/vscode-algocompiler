@@ -193,7 +193,19 @@ export class AlgoVariablesViewProvider implements vscode.WebviewViewProvider {
         this.postState();
     }
 
+    private pending = false;
+
     private postState(): void {
+        if (this.pending) { return; }
+        this.pending = true;
+        // Coalesce synchronous trace bursts into one update per poll.
+        queueMicrotask(() => {
+            this.pending = false;
+            this.sendState();
+        });
+    }
+
+    private sendState(): void {
         if (!this.view) {
             return;
         }
