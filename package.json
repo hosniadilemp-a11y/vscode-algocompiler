@@ -2,7 +2,7 @@
   "name": "algocompiler",
   "displayName": "AlgoCompiler — Langage Algorithmique",
   "description": "Syntax highlighting, live error diagnostics, IntelliSense, snippets, and one-click execution for the French Algorithmic Language (.algo) powered by AlgoCompiler.",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "publisher": "algocompiler",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -25,7 +25,8 @@
     "Programming Languages",
     "Snippets",
     "Linters",
-    "Education"
+    "Education",
+    "Debuggers"
   ],
   "keywords": [
     "algo",
@@ -42,7 +43,9 @@
     "onCommand:algocompiler.run",
     "onCommand:algocompiler.check",
     "onCommand:algocompiler.showPython",
-    "onView:algocompiler.variablesView"
+    "onView:algocompiler.variablesView",
+    "onDebugResolve:algocompiler",
+    "onView:algocompiler.debugMemory"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -91,6 +94,11 @@
         "title": "AlgoCompiler: Show Generated Python Code",
         "shortTitle": "Show Python",
         "icon": "$(code)"
+      },
+      {
+        "command": "algocompiler.debug",
+        "title": "AlgoCompiler: Déboguer pas à pas",
+        "icon": "$(debug-alt)"
       }
     ],
     "menus": {
@@ -104,6 +112,11 @@
           "when": "resourceLangId == algo",
           "command": "algocompiler.showPython",
           "group": "navigation@2"
+        },
+        {
+          "when": "resourceLangId == algo",
+          "command": "algocompiler.debug",
+          "group": "navigation@3"
         }
       ],
       "editor/context": [
@@ -148,6 +161,15 @@
           "id": "algocompiler.variablesView",
           "name": "Inspecteur de Variables"
         }
+      ],
+      "debug": [
+        {
+          "type": "webview",
+          "id": "algocompiler.debugMemory",
+          "name": "AlgoCompiler · Mémoire",
+          "when": "debugType == algocompiler",
+          "visibility": "visible"
+        }
       ]
     },
     "configuration": {
@@ -178,7 +200,55 @@
           "description": "Nombre maximal d’événements Python par exécution avec inspection de la mémoire."
         }
       }
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "algo"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "algocompiler",
+        "label": "AlgoCompiler",
+        "languages": [
+          "algo"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Chemin du fichier .algo à déboguer.",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "S’arrêter à la première instruction.",
+                "default": true
+              },
+              "maxSteps": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 50000000,
+                "default": 1000000
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "algocompiler",
+            "name": "Déboguer un algorithme",
+            "request": "launch",
+            "program": "${file}",
+            "stopOnEntry": true
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",

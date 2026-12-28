@@ -31,5 +31,45 @@ exports.run = async () => {
     const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
         doc.uri, diagnostics[0].range, 'quickfix', 10);
     assert(actions.some(action => action.title === 'Ajouter le point-virgule manquant' && action.edit));
+    await debugSmokeTest(await open('03'));
     console.log('AlgoCompiler editor smoke tests passed.');
 };
+
+async function debugSmokeTest(doc) {
+    let resolveStop, rejectStop, session;
+    const stopped = new Promise((resolve, reject) => { resolveStop = resolve; rejectStop = reject; });
+    let timer;
+    const tracker = vscode.debug.registerDebugAdapterTrackerFactory('algocompiler', {
+        createDebugAdapterTracker(s) {
+            session = s;
+            return { onDidSendMessage(msg) {
+                if (msg.event === 'stopped') { resolveStop(msg.body); }
+                if (msg.event === 'terminated') { rejectStop(new Error('Terminated before reaching breakpoint')); }
+            }};
+        }
+    });
+    const breakpoint = new vscode.SourceBreakpoint(new vscode.Location(doc.uri, new vscode.Position(38, 0)));
+    vscode.debug.addBreakpoints([breakpoint]);
+    try {
+        const started = await vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(doc.uri), {
+            type: 'algocompiler', request: 'launch', name: 'Test chapitre 03',
+            program: doc.fileName, stopOnEntry: false
+        });
+        assert(started, 'Cannot launch AlgoCompiler debugger');
+        timer = setTimeout(() => rejectStop(new Error('No debugger stop event')), 20000);
+        assert.equal((await stopped).reason, 'breakpoint');
+        const stack = await session.customRequest('stackTrace', {threadId: 1});
+        assert.equal(stack.stackFrames[0].line, 39);
+        const scopes = await session.customRequest('scopes', {frameId: 1});
+        const variables = await session.customRequest('variables', {variablesReference: scopes.scopes[0].variablesReference});
+        assert(variables.variables.some(v => v.name === 'trace' && v.value === '6'));
+        await session.customRequest('continue', {threadId: 1});
+    } finally {
+        clearTimeout(timer);
+        vscode.debug.removeBreakpoints([breakpoint]);
+        tracker.dispose();
+        if (session && vscode.debug.activeDebugSession === session) {
+            await vscode.debug.stopDebugging(session);
+        }
+    }
+}

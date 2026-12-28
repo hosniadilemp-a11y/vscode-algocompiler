@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.0] — En test
+- Débogueur natif pour les fichiers Algo avec points d’arrêt, pas à pas et pile d’appels.
+- Affichage des tableaux, matrices, pointeurs, listes, piles et files à chaque arrêt.
+- Saisie interactive dans le débogueur et exemple de factorielle récursive.
+
 ## [1.2.1] - 2026-12-28
 - Complétion des blocs Var, enregistrements et pointeurs. Formatage du document et indentation automatique.
 - Diagnostics en français et correction du point-virgule après vérification.

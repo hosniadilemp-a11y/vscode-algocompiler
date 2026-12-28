@@ -53,14 +53,14 @@ def _wrap_arena_bot_if_needed(source: str) -> Tuple[str, int]:
     return wrapped, 1
 
 
-def _compile_source(source: str) -> Tuple[str, List[Dict[str, Any]]]:
+def _compile_source(source: str, *, debug_lines: bool = False) -> Tuple[str, List[Dict[str, Any]]]:
     from compiler.parser import compile_algo
 
     if not source.strip():
         return "", []
 
     wrapped, line_offset = _wrap_arena_bot_if_needed(source)
-    py_code, raw_errors = compile_algo(wrapped)
+    py_code, raw_errors = compile_algo(wrapped, debug_lines=debug_lines)
 
     from compiler.diagnostics import explain
 

@@ -1443,10 +1443,14 @@ def p_statement_assign_arrow_field(p):
 def p_statements(p):
     '''statements : statements statement
                   | statement'''
-    if len(p) == 3:
-        p[0] = f"{p[1]}\n{p[2]}"
-    else:
-        p[0] = f"{p[1]}"
+    index = len(p) - 1
+    statement = p[index]
+    if p.parser.debug_lines and statement:
+        # Tag only the entry line of each instruction, excluding generated helpers.
+        first, newline, rest = statement.partition("\n")
+        statement = f"{first}  # @algo {p.lineno(index)}{newline}{rest}"
+    p[0] = f"{p[1]}\n{statement}" if index == 2 else statement
+
 
 def p_statement_expression(p):
     '''statement : expression SEMICOLON'''
@@ -1763,7 +1767,8 @@ def p_condition(p):
 def p_statement_repeat(p):
     '''statement : REPETER indent_inc statements indent_dec JUSQUA condition
                  | REPETER indent_inc statements indent_dec JUSQUA condition SEMICOLON'''
-    p[0] = f"{get_indent()}while True:\n{p[3]}\n{get_indent()}    if {p[6]}:\n{get_indent()}        break"
+    mark = f"  # @algo {p.lineno(5)}" if p.parser.debug_lines else ""
+    p[0] = f"{get_indent()}while True:\n{p[3]}\n{get_indent()}    if {p[6]}:{mark}\n{get_indent()}        break"
 
 def p_expression_binop(p):
     '''expression : expression PLUS expression
@@ -2200,7 +2205,7 @@ def p_statement_error(p):
 # Build the parser
 parser = yacc.yacc(debug=False, write_tables=False)
 
-def compile_algo(code):
+def compile_algo(code, *, debug_lines=False):
     global indent_level, symbol_table, scope_stack, parser_errors, current_subprogram_type, function_return_types, subprogram_var_param_indices, current_subprogram_var_params
     indent_level = 0
     symbol_table = {'global': {}}
@@ -2220,7 +2225,8 @@ def compile_algo(code):
     lexer.lineno = 1
     
     try:
-        result = parser.parse(code, lexer=lexer)
+        parser.debug_lines = debug_lines
+        result = parser.parse(code, lexer=lexer, tracking=debug_lines)
     except Exception as e:
         return None, [{"line": 0, "column": 0, "message": str(e), "type": "Critical Error"}]
     

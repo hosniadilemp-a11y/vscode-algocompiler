@@ -1,0 +1,25 @@
+:root {
+    --border: var(--vscode-widget-border, var(--vscode-panel-border, #80808055));
+    --accent: var(--vscode-textLink-foreground);
+    --muted: var(--vscode-descriptionForeground);
+    --fill: var(--vscode-list-hoverBackground);
+}
+body { padding: 0 10px 12px; font: var(--vscode-font-size) var(--vscode-font-family); }
+section { padding: 9px 0 12px; border-bottom: 1px solid var(--border); }
+h2, .frame, .pointer, .chain, .block { display: flex; align-items: center; gap: 8px; }
+h2 { font-size: 12px; font-weight: 600; margin: 0 0 7px; }
+h2, .frame { justify-content: space-between; }
+small { color: var(--muted); font-size: 11px; font-weight: normal; white-space: nowrap; }
+.frame { border-left: 2px solid var(--border); padding: 4px 7px; }
+.frame.active { border-color: var(--accent); background: var(--fill); }
+.pointer, .block { flex-wrap: wrap; padding: 4px 0; }
+.block + .block { border-top: 1px dashed var(--border); }
+code, .arrow { color: var(--accent); }
+table, code, b { font: 12px var(--vscode-editor-font-family, monospace); }
+.scroll { overflow: auto; padding-bottom: 5px; }
+table { border-spacing: 2px; }
+th { font-size: 10px; color: var(--muted); }
+td, .node { text-align: center; border: 1px solid var(--border); border-radius: 3px; background: var(--fill); }
+td { min-width: 24px; padding: 4px; max-width: 12em; overflow-wrap: anywhere; }
+.node { display: grid; gap: 4px; flex: 0 0 auto; min-width: 36px; padding: 5px 7px; }
+b { overflow-wrap: anywhere; }

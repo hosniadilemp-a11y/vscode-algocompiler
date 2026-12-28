@@ -1,0 +1,14 @@
+// F9 sur Retourner(1) puis F5 pour observer les appels imbriqués.
+Fonction Fact(n : Entier) : Entier;
+Debut
+    Si n = 0 Alors
+        Retourner(1);
+    Sinon
+        Retourner(n * Fact(n-1));
+    Fsi
+Fin;
+
+Algorithme Recursion;
+Debut
+    Ecrire(Fact(4));
+Fin.
