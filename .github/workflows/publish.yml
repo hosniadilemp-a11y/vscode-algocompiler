@@ -1,12 +1,11 @@
-name: AlgoCompiler
+name: AlgoCompiler 1.2.1 release
 on:
   push:
-    branches: [main, 'release/**', 'test/**']
-    tags: ['v*']
-  pull_request:
-  workflow_dispatch:
+    branches: ['release/1.2.1']
+    paths: ['.github/workflows/publish.yml']
 permissions:
   contents: read
+concurrency: algocompiler-release-1.2.1
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -14,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 9eda7cdc2ea457a589eb055266774ab71a5f474b
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify extension identity and version
+        run: |
+          test "$(node -p "require('./package.json').publisher + '.' + require('./package.json').name")" = algocompiler.algocompiler
+          test "$(node -p "require('./package.json').version")" = 1.2.1
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: xvfb-run -a npm run test:host
@@ -29,11 +33,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: algocompiler
-          path: '*.vsix'
+          path: algocompiler-1.2.1.vsix
           if-no-files-found: error
-  publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  tag:
+    if: github.repository == 'hosniadilemp-a11y/vscode-algocompiler' && github.ref == 'refs/heads/release/1.2.1'
     needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the verified commit without replacing any existing ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: 9eda7cdc2ea457a589eb055266774ab71a5f474b
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.2.1" --silent 2>/dev/null; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/v1.2.1 -f sha="$RELEASE_SHA" --silent
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.2.1" --jq .object.sha)" = "$RELEASE_SHA"
+  publish:
+    needs: tag
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -42,18 +64,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/v1.2.1
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify version and inclusion in main
+      - name: Confirm tagged source matches the tested release on main
         run: |
           set -eu
-          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          test "$(git rev-parse HEAD)" = 9eda7cdc2ea457a589eb055266774ab71a5f474b
           git merge-base --is-ancestor HEAD origin/main
+          test "$(node -p "require('./package.json').version")" = 1.2.1
       - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           name: algocompiler
-      - run: ./node_modules/.bin/vsce publish --oidc --packagePath "algocompiler-$(node -p "require('./package.json').version").vsix"
+      - run: ./node_modules/.bin/vsce publish --oidc --packagePath algocompiler-1.2.1.vsix
