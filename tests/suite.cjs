@@ -38,7 +38,11 @@ exports.run = async () => {
 async function debugSmokeTest(doc) {
     let resolveStop, rejectStop, session;
     const stopped = new Promise((resolve, reject) => { resolveStop = resolve; rejectStop = reject; });
-    let timer;
+    let timer, finish, endTimer;
+    const terminated = new Promise(resolve => { finish = resolve; });
+    const watcher = vscode.debug.onDidTerminateDebugSession(s => {
+        if (s.id === session?.id) { finish(); }
+    });
     const tracker = vscode.debug.registerDebugAdapterTrackerFactory('algocompiler', {
         createDebugAdapterTracker(s) {
             session = s;
@@ -63,13 +67,17 @@ async function debugSmokeTest(doc) {
         const scopes = await session.customRequest('scopes', {frameId: 1});
         const variables = await session.customRequest('variables', {variablesReference: scopes.scopes[0].variablesReference});
         assert(variables.variables.some(v => v.name === 'trace' && v.value === '6'));
+        console.log('Stopped on Algo line 39, matrix trace = 6');
         await session.customRequest('continue', {threadId: 1});
+        await Promise.race([terminated, new Promise((_, reject) => {
+            endTimer = setTimeout(() => reject(new Error('Session did not end')), 10000);
+        })]);
     } finally {
         clearTimeout(timer);
+        clearTimeout(endTimer);
+        watcher.dispose();
         vscode.debug.removeBreakpoints([breakpoint]);
         tracker.dispose();
-        if (session && vscode.debug.activeDebugSession === session) {
-            await vscode.debug.stopDebugging(session);
-        }
+
     }
 }
