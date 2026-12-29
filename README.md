@@ -17,6 +17,71 @@ Debut
 Fin.
 ~~~
 
+## Les 10 chapitres de la barre latérale
+
+Cliquez sur l’icône **AlgoCompiler**, puis ouvrez **Exemples · 10 chapitres**. La loupe recherche un titre ou un chapitre. Un clic ouvre une copie de travail locale. Vos modifications sont conservées quand vous rouvrez un exercice. Pour choisir un autre dossier, utilisez **Enregistrer sous** et gardez l’extension `.algo`.
+
+| Chapitre | Sujet | Exemples |
+|---|---|---:|
+| 01 | Les bases | 5 |
+| 02 | Tableaux et matrices | 9 |
+| 03 | Chaînes de caractères | 5 |
+| 04 | Pointeurs | 6 |
+| 05 | Allocation dynamique | 5 |
+| 06 | Fonctions et procédures | 7 |
+| 07 | Enregistrements | 9 |
+| 08 | Listes chaînées | 4 |
+| 09 | Piles et files | 8 |
+| 10 | Fichiers binaires | 6 |
+
+Les 58 programmes du [site AlgoCompiler](https://github.com/hosniadilemp-a11y/AlgoCompiler/tree/34a2b137fb2a1f360a7afe799166f1c24d6f0ee8/examples) et les [six exercices de fichiers](https://github.com/hosniadilemp-a11y/vscode-algocompiler/tree/main/examples/Fichiers) fonctionnent hors connexion.
+
+## Chapitre 10 · Fichiers binaires
+
+Ouvrez **Corriger une note** et lancez le programme. Il crée trois fiches de 13 octets, corrige la deuxième, puis les relit. La ligne de l’étudiant 102 affiche 16.5 et Vrai. Placez un point d’arrêt sur la première lecture pour suivre le curseur dans **AlgoCompiler · Mémoire**. Pour voir le fichier après fermeture, utilisez **AlgoCompiler: Inspecter un fichier .bin** dans la palette de commandes ou l’icône de fichier dans la vue Exemples.
+
+~~~algo
+Algorithme Modifier;
+Var
+    f : Fichier de Entier;
+    x : Entier;
+Debut
+    Ouvrir(f, "entiers.bin", Ecriture);
+    Ecrire(f, 10, 20, 30);
+    Fermer(f);
+
+    Ouvrir(f, "entiers.bin", MiseAJour);
+    Pointer(f, Taille(Entier));
+    Lire(f, x);
+    Pointer(f, -Taille(x));
+    Ecrire(f, x + 1);
+    Fermer(f);
+
+    Ouvrir(f, "entiers.bin", Lecture);
+    TantQue Non FinFichier(f) Faire
+        Lire(f, x);
+        Ecrire(x);
+    FinTantQue;
+    Fermer(f);
+Fin.
+~~~
+
+Le résultat est **10 21 30**. La lecture et l’écriture reconnaissent un fichier en premier argument. Les appels habituels sans fichier conservent le clavier et la console.
+
+| Mode | Comportement |
+|---|---|
+| Lecture | Lire un fichier existant à partir du début. |
+| Ecriture | Créer le fichier ou remplacer son contenu. |
+| MiseAJour | Lire et remplacer des valeurs existantes, sans écriture au-delà de la fin. |
+| Ajout | Créer le fichier si nécessaire, puis écrire à la fin. |
+
+- **Position(f)** indique le prochain octet de données, à partir de zéro. **TailleFichier(f)** donne le nombre d’octets de données. L’en-tête, les descriptions de types et les délimiteurs de blocs sont exclus.
+- **Pointer(f, décalage)** avance ou recule d’un nombre entier d’octets en Lecture et MiseAJour. Seules les limites de valeurs et la fin sont autorisées. Pour revenir au début, utilisez **Pointer(f, -Position(f))**.
+- Pour un type fixe, utilisez **Taille(Entier)** ou **Taille(Etudiant)**. Pour un tableau, une matrice ou un enregistrement variable, utilisez **Taille(variable)** avant modification. Pour des textes de longueur variable, mémorisez la position avant la lecture comme dans l’exercice 04.
+- **Fichier de T** impose un type. Exemples de types acceptés — Entier, Reel, Booleen, Caractere, Chaine[30], Entier[3][3], Etudiant et ^Noeud. **Fichier** seul accepte plusieurs types successifs. Relisez-les dans leur ordre d’écriture.
+- Le format AlgoCompiler **ABIN 1** réserve 4 octets aux entiers signés, 8 aux réels, 1 aux booléens et 4 aux caractères Unicode. Une chaîne fixe de N cases réserve 4 × N octets, terminateur inclus. Un champ Chaine sans dimension stocke sa longueur sur 4 octets puis son texte UTF-8. Les pointeurs sont reconstruits avec de nouvelles adresses. Pour conserver les liens entre plusieurs racines, sauvegardez-les dans un seul enregistrement.
+- Utilisez un nom **.bin** relatif au répertoire du programme enregistré. L’extension reconnaît son propre format. Les fichiers sont limités à 32 Mio et 500 000 valeurs. Une ouverture en écriture remplace les données à la fermeture. Les changements non fermés sont validés à la fin normale du programme et abandonnés en cas d’erreur. Une fermeture déjà effectuée reste effective.
+
 ## Pendant le TP
 
 - **Suggestions** — `Ctrl+Espace` complète les variables, procédures, fonctions et champs après `e.` ou `p->`. Les modèles `algo`, `pour`, `si`, `sisinon`, `tantque`, `repeter`, `fonction`, `procedure`, `type` et `arenabot` fonctionnent avec `Tab`.
@@ -38,7 +103,7 @@ L’exécution est locale. Lancez uniquement les programmes de confiance. Le ter
 
 [Exemples de cours](https://github.com/hosniadilemp-a11y/vscode-algocompiler/tree/main/test_chapters) · [Signaler un problème](https://github.com/hosniadilemp-a11y/vscode-algocompiler/issues)
 
-## Débogueur pédagogique — version 1.3.0 en test
+## Débogueur pédagogique
 
 Enregistrez le fichier et cliquez sur **Déboguer pas à pas** dans l’éditeur. La ligne surlignée est la prochaine instruction à exécuter. La console de débogage affiche les sorties. Pour `Lire()`, saisissez la valeur dans la zone proposée par VS Code.
 
@@ -51,6 +116,6 @@ Enregistrez le fichier et cliquez sur **Déboguer pas à pas** dans l’éditeur
 | Revenir à l’appelant | Maj+F11 |
 | Arrêter | Maj+F5 |
 
-Ouvrez **Exécuter et déboguer → AlgoCompiler · Mémoire**. Au chapitre 3, placez un point d’arrêt sur le dernier `Ecrire` pour examiner la diagonale de la matrice. Dans les chapitres 8 à 10, suivez la liste, le sommet de la pile ou la tête de la file. Au chapitre 13, arrêtez-vous sur `Retourner(1)` pour voir les cinq appels de `Fact` et le programme principal. Les variables locales de chaque appel sont accessibles dans la pile standard de VS Code.
+Ouvrez **Exécuter et déboguer → AlgoCompiler · Mémoire**. Dans le programme de test 03, placez un point d’arrêt sur le dernier `Ecrire` pour examiner la diagonale de la matrice. Dans les programmes de test 08 à 10, suivez la liste, le sommet de la pile ou la tête de la file. Dans le programme de test 13, arrêtez-vous sur `Retourner(1)` pour voir les cinq appels de `Fact` et le programme principal. Les variables locales de chaque appel sont accessibles dans la pile standard de VS Code.
 
 La vue graphique représente les données à chaque pause. Les adresses sont simulées. L’aperçu est limité à 12 × 16 cellules par grille, 32 maillons par chaîne et 64 blocs du tas. Le parcours des listes reconnaît les liens nommés `suiv`, `suivant` ou `next`. Les points d’arrêt ne s’appliquent qu’aux lignes exécutables du fichier lancé.

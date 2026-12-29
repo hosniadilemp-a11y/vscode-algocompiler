@@ -23,6 +23,7 @@ exports.run = async () => {
         const res = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, position);
         assert(res.items.some(item => item.label === field), field);
     }
+    await catalogSmokeTest(extension);
     const doc = await open('12');
     await vscode.commands.executeCommand('algocompiler.check');
     const diagnostics = vscode.languages.getDiagnostics(doc.uri).filter(d => d.source === 'AlgoCompiler');
@@ -79,5 +80,50 @@ async function debugSmokeTest(doc) {
         vscode.debug.removeBreakpoints([breakpoint]);
         tracker.dispose();
 
+    }
+}
+
+
+async function catalogSmokeTest(extension) {
+    const {CourseTree} = require('../out/examples');
+    const tree = new CourseTree(extension.extensionPath + '/examples');
+    assert.equal(tree.getChildren().length, 10);
+    assert.equal(tree.examples.size, 64);
+    for (const chapter of tree.getChildren()) {
+        for (const entry of tree.getChildren(chapter)) {
+            assert(fs.existsSync(path.join(tree.root, entry.path)), entry.path);
+            assert.equal(tree.getTreeItem(entry).command.command, 'algocompiler.openExample');
+        }
+    }
+    await vscode.commands.executeCommand('algocompiler.examples.focus');
+    const sample = tree.chapters[9].examples[2];
+    const uri = await vscode.commands.executeCommand('algocompiler.openExample', sample.path);
+    const doc = await vscode.workspace.openTextDocument(uri);
+    assert.equal(doc.languageId, 'algo');
+    assert(doc.getText().includes('Pointer(f, -Taille(Etudiant));'));
+    assert.notEqual(uri.fsPath, path.join(tree.root, sample.path));
+    const pos = doc.positionAt(doc.getText().indexOf('Pointer(f, Taille') + 3);
+    const items = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', uri, pos);
+    assert(items.items.some(item => item.label === 'Pointer'));
+    await vscode.commands.executeCommand('algocompiler.check');
+    assert(!vscode.languages.getDiagnostics(uri).some(d => d.source === 'AlgoCompiler'));
+    const {execFileSync} = require('node:child_process');
+    const cli = path.join(extension.extensionPath, 'python', 'compiler_cli.py');
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'algo-exemple-'));
+    try {
+        const script = path.join(dir, 'copie.algo');
+        fs.copyFileSync(uri.fsPath, script);
+        const result = execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+            [cli, '--run', script], {encoding:'utf8', timeout:15000});
+        assert(result.includes('102 16.5 Vrai'));
+        const data = vscode.Uri.file(path.join(dir, 'etudiants_tp.bin'));
+        const preview = await vscode.commands.executeCommand('algocompiler.inspectBinary', data);
+        assert.equal(preview.scheme,'algocompiler-bin');
+        const view = await vscode.workspace.openTextDocument(preview);
+        assert(view.getText().includes('39 octets'));
+        assert(view.getText().includes('16.5'));
+        console.log('Catalog 10/64, writable copy, file syntax, byte cursor and bin preview passed.');
+    } finally {
+        fs.rmSync(dir, {recursive:true,force:true});
     }
 }

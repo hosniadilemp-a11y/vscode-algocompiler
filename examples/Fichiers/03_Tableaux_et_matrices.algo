@@ -1,0 +1,32 @@
+// Chapitre 10 — Un fichier mixte peut contenir plusieurs types.
+// La position compte les octets des données, sans les métadonnées.
+Algorithme Matrices;
+Var
+    f : Fichier;
+    T[3] : Entier;
+    M[2][2] : Entier;
+    nom[12] : Chaine;
+    i, j : Entier;
+Debut
+    nom := "Algèbre";
+    Pour i := 0 a 2 Faire
+        T[i] := i + 1;
+    FinPour;
+    Pour i := 0 a 1 Faire
+        Pour j := 0 a 1 Faire
+            M[i][j] := 10 * i + j;
+        FinPour;
+    FinPour;
+    Ouvrir(f, "matrices_tp.bin", Ecriture);
+    Ecrire(f, nom, T, M);
+    Fermer(f);
+
+    nom := "";
+    M[1][1] := 0;
+    Ouvrir(f, "matrices_tp.bin", Lecture);
+    Lire(f, nom);
+    Pointer(f, Taille(T));             // Ignorer 3 entiers, soit 12 octets.
+    Lire(f, M);
+    Ecrire(nom, "Derniere case", M[1][1], "\n");
+    Fermer(f);
+Fin.

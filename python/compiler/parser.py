@@ -4,6 +4,42 @@ from compiler.lexer import tokens
 # Global registry for record (Enregistrement) type definitions
 # { 'TypeName': { 'field_name': 'FieldType', ... } }  (ordered dict preserves field order)
 record_types = {}
+constants = set()
+
+
+def file_error(p, message):
+    parser_errors.append({"line": p.lineno(1), "column": 1, "message": message,
+                          "type": "Semantic Error", "error_code": "E3.fichier"})
+
+
+def io_type(code, declared):
+    # String variables lose their capacity in normal string expressions.
+    if declared.upper() in ("CHAINE", "CHAINE_TYPE") and code.isidentifier():
+        _, key = find_variable(code)
+        info = mem_alloc.vars_info.get(key, {})
+        if info and key not in constants:
+            return "TABLEAU_CHAINE_" + str(info["size"] // info["element_size"])
+    return declared
+
+
+def check_transfer(p, handle, t, reading=False):
+    from compiler.binary_files import canonical, FileError
+    try:
+        target = canonical(handle[8:])
+        actual = canonical(t)
+        if actual in ("UNKNOWN", "") or actual.startswith("FICHIER:"):
+            file_error(p, "Une variable de données déclarée est attendue.")
+        elif target and actual != target:
+            if (not reading and ((actual == "ENTIER" and target == "REEL") or
+                (actual == "POINTEUR" and target.startswith("POINTEUR_")))):
+                return
+            if ((actual == "CHAINE" and target.startswith("TABLEAU_CHAINE_")) or
+                (target == "CHAINE" and actual.startswith("TABLEAU_CHAINE_"))):
+                return
+            file_error(p, f"Type incompatible avec le fichier. Type attendu : {target}, type reçu : {actual}.")
+    except FileError as error:
+        file_error(p, str(error))
+
 
 # Indentation management
 indent_level = 0
@@ -68,16 +104,20 @@ def _extract_array_element_type(var_type):
 current_subprogram_type = None # 'function' or 'procedure'
 
 def get_default_value(type_name):
+    if type_name.startswith("FICHIER:"):
+        return f"_algo_files.handle({type_name[8:]!r})"
     t = type_name.lower()
     if t == 'entier': return '0'
     if t == 'reel': return '0.0'
     if t == 'chaine': return '""'
     if t == 'booleen': return 'False'
     if t == 'caractere': return "''"
-    if 'POINTEUR' in t or t.startswith('^'): return 'None'  # NIL pointer
+    if t.startswith(('pointeur_', '^')): return 'None'
+    if t.startswith('tableau_chaine_'):
+        return f"[None] * {int(t.split('_')[-1])}"
 
-    if t.startswith('MATRICE_'):
-        parts = t.split('_')
+    if t.startswith('matrice_'):
+        parts = type_name.split('_')
         try:
             # Format: MATRICE_TYPE_ROWS_COLS
             rows = int(parts[-2])
@@ -88,8 +128,8 @@ def get_default_value(type_name):
         except:
             pass
 
-    if t.startswith('TABLEAU_'):
-        parts = t.split('_')
+    if t.startswith('tableau_'):
+        parts = type_name.split('_')
         try:
             size = int(parts[-1])
             elem_type = '_'.join(parts[1:-1])
@@ -638,54 +678,19 @@ def p_program(p):
     code += "            ptr.base_var = None\n"
     code += "            ptr.var_name = None\n\n"
     
-    def _field_byte_size(type_str, rec_types, _seen=None):
-        """Return the byte size of a single field given its type string."""
-        if _seen is None:
-            _seen = set()
-        t = type_str.upper()
-        if t in ('ENTIER', 'ENTIER_TYPE'): return 4
-        if t in ('REEL', 'REEL_TYPE'): return 8
-        if t in ('BOOLEEN', 'BOOLEEN_TYPE'): return 1
-        if t in ('CARACTERE', 'CARACTERE_TYPE'): return 1
-        # Pointer types (POINTEUR_X or ^ prefix) — algorithmic address unit size
-        if t.startswith('POINTEUR_') or t.startswith('^'): return 1
-        # Chaine[N] or TABLEAU_Chaine_N  → N bytes
-        if t.startswith('TABLEAU_CHAINE_'):
-            try: return int(t.split('_')[-1])
-            except ValueError: return 1
-        if 'CHAINE' in t: return 1  # bare Chaine (shouldn't normally reach here)
-        # Array field: TABLEAU_<ElemType>_<N>
-        if t.startswith('TABLEAU_'):
-            parts = t.split('_')
-            try:
-                n = int(parts[-1])
-                elem_type = '_'.join(parts[1:-1])
-                return n * _field_byte_size(elem_type, rec_types, _seen)
-            except (ValueError, IndexError):
-                return 4
-        # User-defined nested record type — recursive, guard against cycles
-        if type_str in rec_types and type_str not in _seen:
-            _seen = _seen | {type_str}
-            return sum(_field_byte_size(ft, rec_types, _seen)
-                       for ft in rec_types[type_str].values())
-        return 4  # fallback
-
-    # Compute true byte sizes for each record type
-    record_sizes = {}
-    for name, fields in record_types.items():
-        record_sizes[name] = sum(_field_byte_size(ft, record_types) for ft in fields.values())
+    # Use the same field order and widths for allocation and Taille(Type).
+    record_sizes = {name: mem_alloc.get_type_size(name) for name in record_types}
 
     code += f"_algo_record_sizes = {record_sizes!r}\n\n"
     code += "def _algo_taille(type_name):\n"
+    code += "    if type_name in _algo_record_sizes: return _algo_record_sizes[type_name]\n"
     code += "    t = type_name.lower()\n"
     code += "    if 'pointeur' in t or t.startswith('^'): return 1\n"
     code += "    if 'entier' in t: return 4\n"
     code += "    if 'reel' in t: return 8\n"
     code += "    if 'booleen' in t: return 1\n"
-    code += "    if 'caractere' in t: return 1\n"
-    code += "    if 'chaine' in t: return 1\n"
-    code += "    # User-defined record type — uses precomputed sizes\n"
-    code += "    if type_name in _algo_record_sizes: return _algo_record_sizes[type_name]\n"
+    code += "    if 'caractere' in t: return 4\n"
+    code += "    if 'chaine' in t: return 4\n"
     code += "    return 4\n\n"
 
     # 8. record-aware allocator: wraps an initialised dict in a Pointer
@@ -702,7 +707,19 @@ def p_program(p):
 
     code += f"global _algo_vars_info\n_algo_vars_info = {vars_info_json}\n\n"
     code += pointer_class_code + "\n"
-    code += f"{declarations_code}\n\n{sub_progs}\n\n{statements_code}\n"
+    body = f"{declarations_code}\n\n{sub_progs}\n\n{statements_code}\n"
+    if "_algo_files." in body:
+        # The CLI supplies the class directly. Exported Python is also standalone.
+        from pathlib import Path
+        from textwrap import indent
+        runtime = Path(__file__).with_name("binary_files.py").read_text(encoding="utf8")
+        code += "\nif '_algo_runtime' not in globals():\n    def _algo_load_runtime():\n"
+        code += indent(runtime, "        ") + "\n        return FileRuntime\n"
+        code += "    _algo_runtime = _algo_load_runtime()\n"
+        code += f"_algo_files = _algo_runtime(globals(), {record_types!r})\n"
+        code += "with _algo_files:\n" + indent(body, "    ")
+    else:
+        code += body
 
     p[0] = code
     
@@ -796,7 +813,7 @@ def p_field_definition_multi(p):
         base_type = first_type.split('_')[1]
     else:
         base_type = first_type
-    p[0] = {**fdict, name: base_type}
+    p[0] = {name: base_type, **fdict}
 
 def p_field_definition_array_multi(p):
     '''field_definition : ID LBRACKET NUMBER RBRACKET COMMA field_definition'''
@@ -808,7 +825,7 @@ def p_field_definition_array_multi(p):
         base_type = first_type.split('_')[1]
     else:
         base_type = first_type
-    p[0] = {**fdict, name: f"TABLEAU_{base_type}_{size}"}
+    p[0] = {name: f"TABLEAU_{base_type}_{size}", **fdict}
 
 # Memory Allocation Helper
 class MemoryAllocator:
@@ -838,13 +855,13 @@ class MemoryAllocator:
         if t in ('ENTIER', 'ENTIER_TYPE'): return 4
         if t in ('REEL', 'REEL_TYPE'): return 8
         if t in ('BOOLEEN', 'BOOLEEN_TYPE'): return 1
-        if t in ('CARACTERE', 'CARACTERE_TYPE'): return 1
+        if t in ('CARACTERE', 'CARACTERE_TYPE'): return 4
         
         # 4. Handle Chaine and Arrays
         if t.startswith('TABLEAU_CHAINE_'):
-            try: return int(t.split('_')[-1])
+            try: return 4 * int(t.split('_')[-1])
             except: return 1
-        if 'CHAINE' in t: return 1
+        if t in ('CHAINE', 'CHAINE_TYPE'): return 4
         
         if t.startswith('TABLEAU_'):
             parts = t.split('_')
@@ -902,7 +919,9 @@ def p_var_list_multiple(p):
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     mem_alloc.allocate(alloc_name, type_name)
     
-    if type_name.upper().startswith('POINTEUR_') or type_name.upper() == 'POINTEUR' or type_name.startswith('^'):
+    if type_name.startswith("FICHIER:"):
+        init_val = get_default_value(type_name)
+    elif type_name.upper().startswith('POINTEUR_') or type_name.upper() == 'POINTEUR' or type_name.startswith('^'):
         ns = "locals()" if is_local_scope() else "globals()"
         init_val = f"Pointer(\"{var_name}\", {ns})"
     else:
@@ -1004,7 +1023,9 @@ def p_var_list_record(p):
         add_variable(var_name, var_type)
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, var_type)
-        if var_type.upper().startswith('POINTEUR_') or var_type.upper() == 'POINTEUR' or var_type.startswith('^'):
+        if var_type.startswith("FICHIER:"):
+            code = f"{get_indent()}{var_name} = {get_default_value(var_type)}"
+        elif var_type.upper().startswith('POINTEUR_') or var_type.upper() == 'POINTEUR' or var_type.startswith('^'):
             ns = "locals()" if is_local_scope() else "globals()"
             code = f"{get_indent()}{var_name} = Pointer(\"{var_name}\", {ns}) # {var_type}"
         else:
@@ -1050,6 +1071,7 @@ def p_const_list(p):
 
     add_variable(var_name, val_type)
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
+    constants.add(alloc_name)
     mem_alloc.allocate(alloc_name, val_type)
 
     if len(p) == 4:
@@ -1096,9 +1118,9 @@ def p_function_definition(p):
     clone_stmts = ""
     var_indices = set()
     for idx, (param_name, param_type) in enumerate(param_list):
-        if param_name in current_subprogram_var_params:
+        if param_name in current_subprogram_var_params and not param_type.startswith("FICHIER:"):
             var_indices.add(idx)
-        if ('POINTEUR' in param_type or param_type == 'POINTEUR' or param_type.startswith('^')) and param_name not in current_subprogram_var_params:
+        if not param_type.startswith("FICHIER:") and ('POINTEUR' in param_type or param_type == 'POINTEUR' or param_type.startswith('^')) and param_name not in current_subprogram_var_params:
             clone_stmts += (
                 f"    {param_name} = {param_name}._clone() if hasattr({param_name}, '_clone') "
                 f"else (Pointer(\"{param_name}\", locals(), index=0, base_var={param_name}) "
@@ -1127,9 +1149,9 @@ def p_procedure_definition(p):
     clone_stmts = ""
     var_indices = set()
     for idx, (param_name, param_type) in enumerate(param_list):
-        if param_name in current_subprogram_var_params:
+        if param_name in current_subprogram_var_params and not param_type.startswith("FICHIER:"):
             var_indices.add(idx)
-        if ('POINTEUR' in param_type or param_type == 'POINTEUR' or param_type.startswith('^')) and param_name not in current_subprogram_var_params:
+        if not param_type.startswith("FICHIER:") and ('POINTEUR' in param_type or param_type == 'POINTEUR' or param_type.startswith('^')) and param_name not in current_subprogram_var_params:
             clone_stmts += (
                 f"    {param_name} = {param_name}._clone() if hasattr({param_name}, '_clone') "
                 f"else (Pointer(\"{param_name}\", locals(), index=0, base_var={param_name}) "
@@ -1264,6 +1286,31 @@ def p_expression_call(p):
     '''expression : ID LPAREN argument_list RPAREN'''
     name = p[1]
     args_exprs, args_types = p[3]
+    op = name.lower()
+    builtin = {"ouvrir": ("open", 3, "VOID"), "fermer": ("close", 1, "VOID"),
+               "pointer": ("move", 2, "VOID"), "position": ("position", 1, "ENTIER"),
+               "taillefichier": ("length", 1, "ENTIER"), "finfichier": ("eof", 1, "BOOLEEN")}
+    if op in builtin and name not in subprogram_var_param_indices:
+        method, count, result = builtin[op]
+        if len(args_exprs) != count or not args_types[0].startswith("FICHIER:"):
+            file_error(p, f"{name} attend un fichier en premier argument et {count} argument(s) au total.")
+            p[0] = ("None", result)
+            return
+        if op == "ouvrir":
+            mode = args_exprs[2]
+            if mode.lower() in ("lecture", "ecriture", "miseajour", "ajout"):
+                args_exprs[2] = repr(mode)
+            elif args_types[2].upper() not in ("CHAINE", "CHAINE_TYPE"):
+                file_error(p, "Mode attendu : Lecture, Ecriture, MiseAJour ou Ajout.")
+            if args_types[1].upper() not in ("CHAINE", "CHAINE_TYPE"):
+                file_error(p, "Le nom du fichier doit être une chaîne.")
+        if op == "pointer":
+            if args_types[1].upper() not in ("ENTIER", "ENTIER_TYPE", "UNKNOWN"):
+                file_error(p, "Pointer attend un déplacement entier en octets.")
+            # A dynamic type has no fixed binary stride. Never use its RAM placeholder.
+            args_exprs[1] = args_exprs[1].replace("_algo_taille(", "_algo_files.codec.fixed(")
+        p[0] = (f"{args_exprs[0]}.{method}({', '.join(args_exprs[1:])})", result)
+        return
     var_indices = subprogram_var_param_indices.get(name, set())
     
     transformed_args = []
@@ -1319,6 +1366,20 @@ def p_argument_list_multiple(p):
     '''argument_list : expression COMMA argument_list'''
     p[0] = ([p[1][0]] + p[3][0], [p[1][1]] + p[3][1])
 
+def p_type_file(p):
+    '''type : ID DE type
+            | ID DE type LBRACKET NUMBER RBRACKET
+            | ID DE type LBRACKET NUMBER RBRACKET LBRACKET NUMBER RBRACKET'''
+    if p[1].lower() != 'fichier' or p[3].startswith("FICHIER:"):
+        file_error(p, "Déclaration attendue : Fichier de Type.")
+    element = p[3]
+    if len(p) == 7:
+        element = f"TABLEAU_{element}_{p[5]}"
+    elif len(p) == 10:
+        element = f"MATRICE_{element}_{p[5]}_{p[8]}"
+    p[0] = "FICHIER:" + element
+
+
 def p_type(p):
     '''type : ENTIER_TYPE
             | REEL_TYPE
@@ -1330,7 +1391,9 @@ def p_type(p):
     if len(p) == 2:
         val = p[1]
         # If it's an ID that matches a registered record type, use it directly
-        if val in record_types:
+        if val.lower() == "fichier" and val not in record_types:
+            p[0] = "FICHIER:"
+        elif val in record_types:
             p[0] = val
         else:
             p[0] = val  # Unknown user type; may trigger semantic error elsewhere
@@ -1405,7 +1468,7 @@ def p_statement_assign_field(p):
                 "message": f"Type mismatch: Cannot assign {val_type} to {field_name} ({field_type})",
                 "type": "Semantic Error"
             })
-    if field_type == 'CHAINE' or field_type.startswith('TABLEAU_CHAINE_'):
+    if field_type.upper().startswith('TABLEAU_CHAINE_'):
         p[0] = f"{get_indent()}{rec_code}['{field_name}'] = _algo_assign_fixed_string({rec_code}['{field_name}'], {val_code})"
     else:
         p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}{rec_code}['{field_name}'] = _tmp_val._clone() if hasattr(_tmp_val, '_clone') else _tmp_val"
@@ -1435,7 +1498,7 @@ def p_statement_assign_arrow_field(p):
                 "message": f"Type mismatch: Cannot assign {val_type} to {field_name} ({field_type})",
                 "type": "Semantic Error"
             })
-    if field_type == 'CHAINE' or field_type.startswith('TABLEAU_CHAINE_'):
+    if field_type.upper().startswith('TABLEAU_CHAINE_'):
         p[0] = f"{get_indent()}({ptr_code})._get()['{field_name}'] = _algo_assign_fixed_string(({ptr_code})._get()['{field_name}'], {val_code})"
     else:
         p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}({ptr_code})._get()['{field_name}'] = _tmp_val._clone() if hasattr(_tmp_val, '_clone') else _tmp_val"
@@ -1447,6 +1510,10 @@ def p_statements(p):
     statement = p[index]
     if p.parser.debug_lines and statement:
         # Tag only the entry line of each instruction, excluding generated helpers.
+        # A Python context manager revisits its header on exit. Map the Algo
+        # breakpoint to a single entry line so F10 consumes just one value.
+        if statement.lstrip().startswith("with "):
+            statement = get_indent() + "pass\n" + statement
         first, newline, rest = statement.partition("\n")
         statement = f"{first}  # @algo {p.lineno(index)}{newline}{rest}"
     p[0] = f"{p[1]}\n{statement}" if index == 2 else statement
@@ -1536,6 +1603,8 @@ def p_statement_assign(p):
                 "type": "Semantic Error"
             })
             
+    if var_type.startswith("FICHIER:"):
+        file_error(p, "Un fichier ne se copie pas. Utilisez Ouvrir ou passez-le en paramètre.")
     check_allocation_semantic(p, var_name, expr_code, is_array_access=False)
             
     is_var_param = ('current_subprogram_var_params' in globals() and 
@@ -1600,8 +1669,19 @@ def p_statement_liberer(p):
 
 def p_statement_io_write(p):
     '''statement : ECRIRE LPAREN expression_list RPAREN SEMICOLON'''
-    # Print without automatic newline; interpret \\n and \\t in the output string
-    p[0] = f"{get_indent()}_algo_ecrire({p[3]})"
+    args = p[3]
+    first, file_type = args[0]
+    if file_type.startswith("FICHIER:"):
+        if len(args) < 2:
+            file_error(p, "Ecrire(f, valeur) attend une valeur à écrire.")
+        lines = []
+        for value, raw in args[1:]:
+            t = io_type(value, raw)
+            check_transfer(p, file_type, t)
+            lines.append(f"{get_indent()}{first}.write({t!r}, {value})")
+        p[0] = "\n".join(lines)
+    else:
+        p[0] = f"{get_indent()}_algo_ecrire({', '.join(x for x, _ in args)})"
 
 def p_id_list(p):
     '''id_list : id_or_array_access
@@ -1673,7 +1753,13 @@ def p_id_or_array_access(p):
 def p_statement_io_read(p):
     '''statement : LIRE LPAREN id_list RPAREN SEMICOLON'''
     indent = get_indent()
-    vars = p[3] # Now a list of (py_code, type_name)
+    vars = p[3]
+    handle, kind = vars[0]
+    binary = kind.startswith("FICHIER:")
+    if binary:
+        vars = vars[1:]
+        if not vars:
+            file_error(p, "Lire(f, variable) attend une destination.")
     code_blocks = []
     
     for py_code, var_type in vars:
@@ -1687,6 +1773,21 @@ def p_statement_io_read(p):
                     globals_modified_in_subprogram[scope_stack[-1]] = set()
                 globals_modified_in_subprogram[scope_stack[-1]].add(base_name)
         
+        if binary:
+            t = io_type(py_code, var_type)
+            check_transfer(p, kind, t, reading=True)
+            if find_variable(py_code)[1] in constants:
+                file_error(p, "Lecture impossible dans une constante.")
+            if py_code.endswith('._DEREF'):
+                assign = f"{py_code[:-7]}._set(_algo_value)"
+            elif t.startswith('POINTEUR_') and py_code.isidentifier():
+                assign = f"{py_code}._assign(_algo_value)"
+            elif t.startswith(('TABLEAU_', 'MATRICE_')) and py_code.isidentifier():
+                assign = f"{py_code}[:] = _algo_value"
+            else:
+                assign = f"{py_code} = _algo_value"
+            code_blocks.append(f"{indent}with {handle}.read({t!r}) as _algo_value:\n{indent}    {assign}")
+            continue
         type_str = f"'{var_type}'"
         
         if py_code.endswith('._DEREF'):
@@ -1984,19 +2085,24 @@ def p_expression_allouer(p):
 
 def p_expression_taille(p):
     '''expression : TAILLE LPAREN type RPAREN'''
-    p[0] = (f"_algo_taille('{p[3]}')", 'ENTIER')
+    name = p[3]
+    t, _ = find_variable(name)
+    if t.startswith("FICHIER:"):
+        p[0] = (f"{name}.length()", "ENTIER")
+    elif t != "UNKNOWN":
+        p[0] = (f"_algo_files.codec.measure({io_type(name, t)!r}, {name})", "ENTIER")
+    else:
+        p[0] = (f"_algo_taille('{name}')", 'ENTIER')
 
 def p_expression_concat(p):
     '''expression : CONCAT LPAREN expression_list RPAREN'''
-    p[0] = (f"_algo_concat({p[3]})", 'CHAINE')
+    args = ", ".join(x for x, _ in p[3])
+    p[0] = (f"_algo_concat({args})", 'CHAINE')
 
 def p_expression_list(p):
     '''expression_list : expression
                        | expression COMMA expression_list'''
-    if len(p) == 2:
-        p[0] = p[1][0]
-    else:
-        p[0] = f"{p[1][0]}, {p[3]}"
+    p[0] = [p[1]] if len(p) == 2 else [p[1]] + p[3]
 
 def p_value(p):
     '''value : NUMBER
@@ -2215,6 +2321,8 @@ def compile_algo(code, *, debug_lines=False):
     current_subprogram_type = None
     current_subprogram_var_params = set()
     parser_errors = []
+    constants.clear()
+    globals_modified_in_subprogram.clear()
     record_types.clear()   # Reset record type registry for each new compilation
     
     # Reset memory allocator for new compilation

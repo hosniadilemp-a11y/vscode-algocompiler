@@ -99,6 +99,10 @@ def translate_exception(exc, py_code="", algo_code="", include_lineno=False):
 
     prefix = f"Ligne {lineno} " if (include_lineno and lineno is not None) else ""
 
+    if type(exc).__name__ == "FileError":
+        return f"{prefix}[E6.1] Fichier : {raw_msg}"
+    if isinstance(exc, OSError) and not isinstance(exc, TimeoutError):
+        return f"{prefix}[E6.2] Erreur d’accès au fichier : {raw_msg}"
     if isinstance(exc, (TimeoutError,)):
         return f"{prefix}[E4.1] Limite d’exécution atteinte. Vérifiez les boucles ou augmentez algocompiler.maxSteps."
     elif "Limite d'exécution dépassée" in raw_msg or "boucle infinie" in raw_msg:

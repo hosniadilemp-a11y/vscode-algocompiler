@@ -1,0 +1,30 @@
+// Chapitre 10 — Conserver les anciennes notes et en ajouter deux.
+// Moyenne attendue : 14.0
+Algorithme AjouterNotes;
+Var
+    f : Fichier de Reel;
+    note, somme : Reel;
+    n : Entier;
+Debut
+    Ouvrir(f, "moyenne_tp.bin", Ecriture);
+    Ecrire(f, 12.0);
+    Fermer(f);
+
+    Ouvrir(f, "moyenne_tp.bin", Ajout);
+    Ecrire("Debut de l'ajout", Position(f), "\n");
+    Ecrire(f, 13.5, 16.5);
+    Fermer(f);
+
+    Ouvrir(f, "moyenne_tp.bin", Lecture);
+    somme := 0.0;
+    n := 0;
+    TantQue Non FinFichier(f) Faire
+        Lire(f, note);
+        somme := somme + note;
+        n := n + 1;
+    FinTantQue;
+    Fermer(f);
+    Si n > 0 Alors
+        Ecrire("Moyenne", somme / n, "\n");
+    Fsi
+Fin.

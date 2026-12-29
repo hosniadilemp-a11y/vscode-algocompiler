@@ -27,6 +27,15 @@ function render(data) {
         row.append(el('b', frame.name), el('small', 'Ligne ' + frame.line));
         stack.append(row);
     }
+    for (const file of data.files || []) {
+        const s = section(file.name + ' · ' + file.path, file.mode);
+        const bar = el('progress');
+        bar.max = Math.max(1, file.size);
+        bar.value = file.position;
+        bar.setAttribute('aria-label', 'Position du curseur en octets');
+        s.append(el('div', 'Curseur · ' + file.position + ' / ' + file.size + ' octets'), bar,
+            el('div', file.eof ? 'Fin du fichier' : 'Prochaine valeur · ' + file.next + ' / ' + file.count));
+    }
     for (const grid of data.grids) {
         const dims = (grid.rows > 1 ? grid.rows + ' × ' : '') + grid.cols;
         const s = section(grid.name + '  ' + grid.addr, dims);

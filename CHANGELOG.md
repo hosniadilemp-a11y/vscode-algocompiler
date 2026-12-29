@@ -1,6 +1,15 @@
 # Changelog
 
-## [1.3.0] — En test
+## [1.4.0] - 2026-12-29
+
+- 64 exemples hors connexion organisés en dix chapitres dans la barre latérale.
+- Fichiers binaires typés et mixtes, modes Lecture, Ecriture, MiseAJour et Ajout.
+- Lire et Ecrire avec un fichier en premier argument. Pointer accepte un décalage relatif en octets avec Taille(Type) ou Taille(variable).
+- Aperçu en lecture seule, curseur visible dans le débogueur et six exercices de fichiers.
+- Les caractères Unicode et les cases des chaînes fixes utilisent quatre octets. Les adresses simulées des variables suivantes peuvent donc changer.
+- Le débogueur de la branche 1.3.0 est intégré à cette version.
+
+## [1.3.0] — Version de test
 - Débogueur natif pour les fichiers Algo avec points d’arrêt, pas à pas et pile d’appels.
 - Affichage des tableaux, matrices, pointeurs, listes, piles et files à chaque arrêt.
 - Saisie interactive dans le débogueur et exemple de factorielle récursive.

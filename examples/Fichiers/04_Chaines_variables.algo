@@ -1,0 +1,34 @@
+// Chapitre 10 — Remplacer un texte par un texte plus long.
+// Un champ Chaine sans longueur est de taille variable.
+// Mémoriser sa position AVANT de changer le texte.
+Algorithme Libelles;
+Type Libelle = Enregistrement
+Debut
+    texte : Chaine;
+Fin;
+Var
+    f : Fichier de Libelle;
+    r : Libelle;
+    debutMot : Entier;
+Debut
+    Ouvrir(f, "mots_tp.bin", Ecriture);
+    r.texte := "Ada";
+    Ecrire(f, r);
+    r.texte := "Léa";
+    Ecrire(f, r);
+    r.texte := "نور";
+    Ecrire(f, r);
+    Fermer(f);
+
+    Ouvrir(f, "mots_tp.bin", MiseAJour);
+    Lire(f, r);
+    debutMot := Position(f);
+    Lire(f, r);
+    Pointer(f, debutMot - Position(f));
+    r.texte := "Salima";
+    Ecrire(f, r);
+    Ecrire("Debut du dernier mot", Position(f), "\n");
+    Lire(f, r);
+    Ecrire("Dernier mot", r.texte, "\n");
+    Fermer(f);
+Fin.

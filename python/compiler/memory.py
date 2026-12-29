@@ -26,7 +26,7 @@ def build_memory(frame, stack):
     pointer = env.get("Pointer")
     meta = env.get("_algo_vars_info", {})
     heap = env.get("_algo_heap", {})
-    result = {"stack": stack, "grids": [], "arrows": [], "blocks": [], "chains": []}
+    result = {"stack": stack, "grids": [], "arrows": [], "blocks": [], "chains": [], "files": []}
 
     def address(key):
         local_key = f"{frame.f_code.co_name}.{key}"
@@ -61,7 +61,12 @@ def build_memory(frame, stack):
             result["chains"].append({"name": name, "nodes": nodes, "tail": describe(cursor)})
 
     for name, value in islice(entries.items(), 64):
-        if isinstance(value, list):
+        if type(value).__name__ == "BinaryFile" and value.mode:
+            result["files"].append({"name": name, "path": value.path.name, "mode": value.mode,
+                                    "position": value.position(), "size": value.length(),
+                                    "count": len(value.rows), "eof": value.eof(),
+                                    "next": value.i + 1 if not value.eof() else None})
+        elif isinstance(value, list):
             matrix = bool(value and isinstance(value[0], list))
             rows = value if matrix else [value]
             data = [[describe(x) for x in row[:16]] for row in rows[:12] if isinstance(row, list)]

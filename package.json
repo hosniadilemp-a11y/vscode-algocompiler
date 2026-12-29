@@ -1,8 +1,8 @@
 {
   "name": "algocompiler",
   "displayName": "AlgoCompiler — Langage Algorithmique",
-  "description": "Syntax highlighting, live error diagnostics, IntelliSense, snippets, and one-click execution for the French Algorithmic Language (.algo) powered by AlgoCompiler.",
-  "version": "1.3.0",
+  "description": "Écrivez et déboguez vos algorithmes en français. 64 exemples en 10 chapitres, fichiers binaires, mémoire et exécution locale.",
+  "version": "1.4.0",
   "publisher": "algocompiler",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -45,7 +45,8 @@
     "onCommand:algocompiler.showPython",
     "onView:algocompiler.variablesView",
     "onDebugResolve:algocompiler",
-    "onView:algocompiler.debugMemory"
+    "onView:algocompiler.debugMemory",
+    "onView:algocompiler.examples"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -99,6 +100,16 @@
         "command": "algocompiler.debug",
         "title": "AlgoCompiler: Déboguer pas à pas",
         "icon": "$(debug-alt)"
+      },
+      {
+        "command": "algocompiler.openExample",
+        "title": "AlgoCompiler: Rechercher un exemple",
+        "icon": "$(search)"
+      },
+      {
+        "command": "algocompiler.inspectBinary",
+        "title": "AlgoCompiler: Inspecter un fichier .bin",
+        "icon": "$(file-binary)"
       }
     ],
     "menus": {
@@ -135,6 +146,25 @@
           "command": "algocompiler.showPython",
           "group": "1_modification@3"
         }
+      ],
+      "view/title": [
+        {
+          "command": "algocompiler.openExample",
+          "when": "view == algocompiler.examples",
+          "group": "navigation@1"
+        },
+        {
+          "command": "algocompiler.inspectBinary",
+          "when": "view == algocompiler.examples",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "algocompiler.inspectBinary",
+          "when": "resourceExtname == .bin && resourceScheme == file",
+          "group": "navigation@5"
+        }
       ]
     },
     "keybindings": [
@@ -160,6 +190,11 @@
           "type": "webview",
           "id": "algocompiler.variablesView",
           "name": "Inspecteur de Variables"
+        },
+        {
+          "id": "algocompiler.examples",
+          "name": "Exemples · 10 chapitres",
+          "visibility": "visible"
         }
       ],
       "debug": [

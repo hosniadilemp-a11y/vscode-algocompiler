@@ -119,6 +119,17 @@ class DebugTests(unittest.TestCase):
         self.stopped(34, "step")
         self.finish()
 
+    def test_binary_cursor(self):
+        source = next((ROOT / "examples/Fichiers").glob("02_*.algo")).read_text(encoding="utf8")
+        line = next(i for i, text in enumerate(source.splitlines(), 1) if text.strip().startswith("Lire(f, e)"))
+        self.start(source, False, [line])
+        f = self.stopped(line, "breakpoint")["files"][0]
+        self.assertEqual((f["name"], f["position"], f["size"], f["next"]), ("f", 13, 39, 2))
+        self.request("next", threadId=1)
+        self.assertEqual(self.stopped(line + 1, "step")["files"][0]["position"], 26)
+        self.finish()
+        self.assertTrue((Path(self.temp.name) / "etudiants_tp.bin").exists())
+
     def test_recursion(self):
         self.start("""Fonction Fact(n : Entier) : Entier;
 Debut

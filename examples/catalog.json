@@ -1,0 +1,318 @@
+[
+  {
+    "title": "Les bases",
+    "icon": "symbol-operator",
+    "examples": [
+      {
+        "title": "Premiers pas",
+        "path": "Basics/00_Tutoriel_Bases.algo"
+      },
+      {
+        "title": "Factorielle",
+        "path": "Basics/Factorielle.algo"
+      },
+      {
+        "title": "Opérateurs et expressions",
+        "path": "Basics/Introduction_Operateurs.algo"
+      },
+      {
+        "title": "Nombre premier",
+        "path": "Basics/Nombre_Premier.algo"
+      },
+      {
+        "title": "Suite de Fibonacci",
+        "path": "Basics/Suite_Fibonacci.algo"
+      }
+    ]
+  },
+  {
+    "title": "Tableaux et matrices",
+    "icon": "table",
+    "examples": [
+      {
+        "title": "Parcourir un tableau",
+        "path": "Arrays/00_Tutoriel_Tableaux.algo"
+      },
+      {
+        "title": "Tableaux à une dimension",
+        "path": "Arrays/Bases_Tableaux_1D.algo"
+      },
+      {
+        "title": "Tableaux à deux dimensions",
+        "path": "Arrays/Bases_Tableaux_2D.algo"
+      },
+      {
+        "title": "Inverser un tableau",
+        "path": "Arrays/Inversion_Tableau.algo"
+      },
+      {
+        "title": "Recherche dichotomique",
+        "path": "Arrays/Recherche_Dichotomique.algo"
+      },
+      {
+        "title": "Somme de matrices",
+        "path": "Arrays/Somme_Matrices.algo"
+      },
+      {
+        "title": "Tri à bulles",
+        "path": "Arrays/Tri_a_Bulles.algo"
+      },
+      {
+        "title": "Tri par insertion",
+        "path": "Arrays/Tri_Insertion.algo"
+      },
+      {
+        "title": "Tri par sélection",
+        "path": "Arrays/Tri_Selection.algo"
+      }
+    ]
+  },
+  {
+    "title": "Chaînes de caractères",
+    "icon": "symbol-string",
+    "examples": [
+      {
+        "title": "Manipuler les chaînes",
+        "path": "Strings/00_Tutoriel_Chaines.algo"
+      },
+      {
+        "title": "Opérations sur les chaînes",
+        "path": "Strings/Bases_Chaines.algo"
+      },
+      {
+        "title": "Compter les voyelles",
+        "path": "Strings/Compteur_Voyelles.algo"
+      },
+      {
+        "title": "Inverser une chaîne",
+        "path": "Strings/Inversion_Chaine.algo"
+      },
+      {
+        "title": "Palindrome",
+        "path": "Strings/Palindrome.algo"
+      }
+    ]
+  },
+  {
+    "title": "Pointeurs",
+    "icon": "symbol-reference",
+    "examples": [
+      {
+        "title": "Adresses et pointeurs",
+        "path": "Pointers/00_Tutoriel_Pointeurs.algo"
+      },
+      {
+        "title": "Analyser une chaîne",
+        "path": "Pointers/Analyse_Chaine_Pointeur.algo"
+      },
+      {
+        "title": "Manipuler les pointeurs",
+        "path": "Pointers/Bases_Pointeurs.algo"
+      },
+      {
+        "title": "Échanger deux valeurs",
+        "path": "Pointers/Echange_Valeurs.algo"
+      },
+      {
+        "title": "Minimum et maximum",
+        "path": "Pointers/MinMax_Arithmetique.algo"
+      },
+      {
+        "title": "Tester une allocation",
+        "path": "Pointers/Test_Allocation.algo"
+      }
+    ]
+  },
+  {
+    "title": "Allocation dynamique",
+    "icon": "circuit-board",
+    "examples": [
+      {
+        "title": "Allouer et libérer",
+        "path": "Dynamic_Allocation/00_Tutoriel_Allocation_Dynamique.algo"
+      },
+      {
+        "title": "Bases de l’allocation",
+        "path": "Dynamic_Allocation/Bases_Allocation.algo"
+      },
+      {
+        "title": "Filtrer les nombres pairs",
+        "path": "Dynamic_Allocation/Filtrage_Pairs.algo"
+      },
+      {
+        "title": "Redimensionner un tableau",
+        "path": "Dynamic_Allocation/Redimensionnement.algo"
+      },
+      {
+        "title": "Transposée d’une matrice",
+        "path": "Dynamic_Allocation/Transposee_Matrice.algo"
+      }
+    ]
+  },
+  {
+    "title": "Fonctions et procédures",
+    "icon": "symbol-method",
+    "examples": [
+      {
+        "title": "Appeler une fonction",
+        "path": "Functions/00_Tutoriel_Fonctions.algo"
+      },
+      {
+        "title": "Calculer une puissance",
+        "path": "Functions/Calcul_Puissance.algo"
+      },
+      {
+        "title": "Démonstration complète",
+        "path": "Functions/Demonstration_Complete.algo"
+      },
+      {
+        "title": "Échanger via des pointeurs",
+        "path": "Functions/Echange_Valeurs_Pointeurs.algo"
+      },
+      {
+        "title": "Factorielle récursive",
+        "path": "Functions/Factorielle_Recursive.algo"
+      },
+      {
+        "title": "Introduction aux fonctions",
+        "path": "Functions/Introduction_Fonctions.algo"
+      },
+      {
+        "title": "Portée et allocation",
+        "path": "Functions/Scopes_Et_Allocation.algo"
+      }
+    ]
+  },
+  {
+    "title": "Enregistrements",
+    "icon": "symbol-structure",
+    "examples": [
+      {
+        "title": "Définir un enregistrement",
+        "path": "Enregistrements/00_Tutoriel_Enregistrements.algo"
+      },
+      {
+        "title": "Gestion des étudiants",
+        "path": "Enregistrements/01_Gestion_Etudiants.algo"
+      },
+      {
+        "title": "Gestion des employés",
+        "path": "Enregistrements/03_Systeme_Employes.algo"
+      },
+      {
+        "title": "Gestion d’une bibliothèque",
+        "path": "Enregistrements/04_Gestion_Bibliotheque.algo"
+      },
+      {
+        "title": "Gestion d’un hôpital",
+        "path": "Enregistrements/05_Gestion_Hopital.algo"
+      },
+      {
+        "title": "Commerce en ligne",
+        "path": "Enregistrements/06_Systeme_ECommerce.algo"
+      },
+      {
+        "title": "Réservation d’hôtel",
+        "path": "Enregistrements/07_Reservation_Hotel.algo"
+      },
+      {
+        "title": "Bibliothèque scolaire",
+        "path": "Enregistrements/08_Bibliotheque_Scolaire.algo"
+      },
+      {
+        "title": "Location de voitures",
+        "path": "Enregistrements/09_Location_Voitures.algo"
+      }
+    ]
+  },
+  {
+    "title": "Listes chaînées",
+    "icon": "link",
+    "examples": [
+      {
+        "title": "Construire une liste",
+        "path": "Listes_Chainees/00_Tutoriel_Listes.algo"
+      },
+      {
+        "title": "Liste simple",
+        "path": "Listes_Chainees/01_Exemple_Simple.algo"
+      },
+      {
+        "title": "Polynômes",
+        "path": "Listes_Chainees/02_Probleme_Polynomes.algo"
+      },
+      {
+        "title": "Liste d’étudiants",
+        "path": "Listes_Chainees/03_Probleme_Etudiants_Liste.algo"
+      }
+    ]
+  },
+  {
+    "title": "Piles et files",
+    "icon": "layers",
+    "examples": [
+      {
+        "title": "Pile · Principe LIFO",
+        "path": "Piles/00_Tutoriel_Piles.algo"
+      },
+      {
+        "title": "Pile · Parenthésage",
+        "path": "Piles/01_Parenthesage.algo"
+      },
+      {
+        "title": "Pile · Conversion de base",
+        "path": "Piles/02_Conversion_Base.algo"
+      },
+      {
+        "title": "Pile · Évaluation postfixée",
+        "path": "Piles/03_Evaluation_Postfixe.algo"
+      },
+      {
+        "title": "File · Principe FIFO",
+        "path": "Files/00_Tutoriel_Files.algo"
+      },
+      {
+        "title": "File · Impression",
+        "path": "Files/01_File_Impression.algo"
+      },
+      {
+        "title": "File · Guichet de banque",
+        "path": "Files/02_Guichet_Banque.algo"
+      },
+      {
+        "title": "File · Traitement des processus",
+        "path": "Files/03_Traitement_Processus.algo"
+      }
+    ]
+  },
+  {
+    "title": "Fichiers binaires",
+    "icon": "file-binary",
+    "examples": [
+      {
+        "title": "Créer et lire un fichier",
+        "path": "Fichiers/00_Tutoriel_Fichiers.algo"
+      },
+      {
+        "title": "Ajouter des notes",
+        "path": "Fichiers/01_Ajouter_des_notes.algo"
+      },
+      {
+        "title": "Corriger une note",
+        "path": "Fichiers/02_Corriger_une_note.algo"
+      },
+      {
+        "title": "Tableaux et matrices",
+        "path": "Fichiers/03_Tableaux_et_matrices.algo"
+      },
+      {
+        "title": "Chaînes de taille variable",
+        "path": "Fichiers/04_Chaines_variables.algo"
+      },
+      {
+        "title": "Sauvegarder une liste",
+        "path": "Fichiers/05_Sauvegarder_une_liste.algo"
+      }
+    ]
+  }
+]

@@ -1,0 +1,42 @@
+// Chapitre 10 — Corriger la note du deuxième étudiant.
+// Un étudiant occupe 4 + 8 + 1 = 13 octets.
+// Utilisez F9 sur Lire(f, e) puis F10 pour observer le curseur.
+Algorithme CorrigerNote;
+Type Etudiant = Enregistrement
+Debut
+    id : Entier;
+    moyenne : Reel;
+    admis : Booleen;
+Fin;
+Var
+    f : Fichier de Etudiant;
+    e : Etudiant;
+    i : Entier;
+Debut
+    Ouvrir(f, "etudiants_tp.bin", Ecriture);
+    Pour i := 1 a 3 Faire
+        e.id := 100 + i;
+        e.moyenne := 8.0;
+        e.admis := Faux;
+        Ecrire(f, e);
+    FinPour;
+    Fermer(f);
+
+    Ouvrir(f, "etudiants_tp.bin", MiseAJour);
+    Pointer(f, Taille(Etudiant));       // 0 -> 13
+    Lire(f, e);                        // 13 -> 26
+    e.moyenne := 16.5;
+    e.admis := e.moyenne >= 10;
+    Pointer(f, -Taille(Etudiant));      // 26 -> 13
+    Ecrire(f, e);                      // 13 -> 26
+    Ecrire("Curseur", Position(f), "sur", TailleFichier(f), "\n");
+    Fermer(f);
+
+    Ouvrir(f, "etudiants_tp.bin", Lecture);
+    TantQue Non FinFichier(f) Faire
+        Lire(f, e);
+        Ecrire(e.id, e.moyenne, e.admis, "\n");
+    FinTantQue;
+    Fermer(f);
+    // Seul le 102 obtient 16.5 et Vrai.
+Fin.

@@ -47,14 +47,25 @@ const KEYWORD_DOCS: Record<string, string> = {
     et: 'Opérateur logique ET (conjonction).',
     ou: 'Opérateur logique OU (disjonction).',
     non: 'Opérateur logique NON (négation).',
-    ecrire: 'Affiche une ou plusieurs expressions dans la console.\n\n`Ecrire("x = ", x);`',
-    lire: 'Lit une valeur saisie au clavier dans une variable.\n\n`Lire(x);`',
+    ouvrir: 'Ouvre un fichier binaire. `Ouvrir(f, "notes.bin", MiseAJour);`',
+    fermer: 'Valide les écritures puis ferme le fichier.',
+    fichier: 'Suite de valeurs. `f : Fichier de Entier;` ou `f : Fichier;` pour mélanger les types.',
+    pointer: 'Décalage relatif en octets. `Pointer(f, -Taille(Etudiant));` revient au début du dernier étudiant lu.',
+    position: 'Position du curseur en octets de données, à partir de zéro.',
+    taillefichier: 'Nombre d’octets de données du fichier ouvert.',
+    finfichier: 'Vrai si la prochaine lecture dépasserait la fin.',
+    lecture: 'Lire un fichier existant depuis le début.',
+    ecriture: 'Créer le fichier ou remplacer tout son contenu.',
+    miseajour: 'Lire et remplacer des valeurs existantes.',
+    ajout: 'Écrire à la fin sans modifier les valeurs existantes.',
+    ecrire: '`Ecrire(f, x);` écrit dans un fichier et avance le curseur. Affiche une ou plusieurs expressions dans la console.\n\n`Ecrire("x = ", x);`',
+    lire: '`Lire(f, x);` lit une valeur du fichier. Lit une valeur saisie au clavier dans une variable.\n\n`Lire(x);`',
     longueur: 'Retourne le nombre de caractères d’une chaîne.\n\n`Longueur(s) : Entier`',
     concat: 'Concatène deux chaînes de caractères.\n\n`Concat(s1, s2) : Chaine`',
     souschaine: 'Extrait une sous-chaîne.\n\n`SousChaine(s, debut, longueur) : Chaine`',
     allouer: 'Alloue dynamiquement de la mémoire pour un pointeur.\n\n`p := Allouer(Taille(Entier));`',
     liberer: 'Libère la mémoire allouée dynamiquement pour un pointeur.\n\n`Liberer(p);`',
-    taille: 'Retourne la taille d’une structure ou d’un type.',
+    taille: 'Taille en octets. Utilisez Taille(Etudiant) pour un type fixe et Taille(e) pour une valeur variable.',
     abs: 'Retourne la valeur absolue d’un nombre.',
     sqrt: 'Retourne la racine carrée d’un nombre positif.',
     puissance: 'Calcule `a` élevé à la puissance `b`.',
@@ -72,11 +83,17 @@ const KEYWORDS = [
     'Tableau',
 ];
 
-const TYPES = ['Entier', 'Reel', 'Chaine', 'Booleen', 'Caractere'];
+const TYPES = ['Entier', 'Reel', 'Chaine', 'Booleen', 'Caractere', 'Fichier'];
 
 const BUILTINS: Array<{ name: string; snippet: string; detail: string }> = [
-    { name: 'Ecrire', snippet: 'Ecrire($1);', detail: 'Afficher dans la console' },
-    { name: 'Lire', snippet: 'Lire($1);', detail: 'Lire une entrée clavier' },
+    { name: 'Ouvrir', snippet: 'Ouvrir(${1:f}, "${2:notes.bin}", ${3|Lecture,Ecriture,MiseAJour,Ajout|});', detail: 'Ouvrir un fichier binaire' },
+    { name: 'Fermer', snippet: 'Fermer(${1:f});', detail: 'Fermer le fichier' },
+    { name: 'Pointer', snippet: 'Pointer(${1:f}, Taille(${2:Entier}));', detail: 'Décalage relatif en octets' },
+    { name: 'Position', snippet: 'Position(${1:f})', detail: 'Position du curseur' },
+    { name: 'TailleFichier', snippet: 'TailleFichier(${1:f})', detail: 'Taille des données en octets' },
+    { name: 'FinFichier', snippet: 'FinFichier(${1:f})', detail: 'Tester la fin du fichier' },
+    { name: 'Ecrire', snippet: 'Ecrire($1);', detail: 'Console ou Ecrire(f, x)' },
+    { name: 'Lire', snippet: 'Lire($1);', detail: 'Clavier ou Lire(f, x)' },
     { name: 'Longueur', snippet: 'Longueur($1)', detail: '(Chaine) : Entier' },
     { name: 'Concat', snippet: 'Concat($1, $2)', detail: '(Chaine, Chaine) : Chaine' },
     { name: 'SousChaine', snippet: 'SousChaine($1, $2, $3)', detail: '(Chaine, Entier, Entier) : Chaine' },
@@ -91,7 +108,7 @@ const BUILTINS: Array<{ name: string; snippet: string; detail: string }> = [
     { name: 'Max', snippet: 'Max($1, $2)', detail: 'Maximum' },
 ];
 
-const CONSTANTS = ['Vrai', 'Faux', 'NIL'];
+const CONSTANTS = ['Vrai', 'Faux', 'NIL', 'Lecture', 'Ecriture', 'MiseAJour', 'Ajout'];
 const OPERATORS = ['Mod', 'Div', 'Et', 'Ou', 'Non'];
 
 export function parseAlgoDocument(text: string): ParsedDocument {

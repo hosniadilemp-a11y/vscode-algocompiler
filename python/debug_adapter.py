@@ -9,6 +9,7 @@ import threading
 
 from compiler_cli import _compile_source, _wrap_arena_bot_if_needed
 from compiler.french_exception_translator import translate_exception
+from compiler.binary_files import FileRuntime
 from compiler.memory import build_memory, describe, visible
 
 SOURCE_NAME = "<algocompiler>"
@@ -154,7 +155,7 @@ class Adapter:
         status = 0
         def write(*items, sep=" ", end="\n", **_):
             self.event("output", category="stdout", output=sep.join(map(str, items)) + end)
-        env = {"__name__": "__main__", "input": self.read_input, "print": write}
+        env = {"__name__": "__main__", "_algo_runtime": FileRuntime, "input": self.read_input, "print": write}
         try:
             sys.settrace(self.trace)
             exec(self.program, env)

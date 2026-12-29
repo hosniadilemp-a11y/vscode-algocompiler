@@ -1,3 +1,4 @@
+import { registerExamples } from './examples';
 import { registerDebugger } from './debug';
 import { registerEditing } from './editor';
 import * as cp from 'child_process';
@@ -453,6 +454,7 @@ async function showGeneratedPython(context: vscode.ExtensionContext): Promise<vo
 export function activate(context: vscode.ExtensionContext): void {
     registerEditing(context);
     registerDebugger(context, getPythonCommand);
+    registerExamples(context, getPythonCommand);
     diagnosticCollection = vscode.languages.createDiagnosticCollection('algocompiler');
     context.subscriptions.push(diagnosticCollection);
 

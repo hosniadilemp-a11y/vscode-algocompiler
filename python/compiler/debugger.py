@@ -15,6 +15,8 @@ def format_declared_type(raw_type: str) -> str:
         cleaned = cleaned[:-5]
 
     upper = cleaned.upper()
+    if upper.startswith("FICHIER:"):
+        return "Fichier de " + format_declared_type(cleaned[8:]) if cleaned[8:] else "Fichier"
     if upper == "POINTEUR":
         return "Pointeur"
     if upper.startswith("POINTEUR_"):
@@ -90,10 +92,12 @@ def _infer_base_size(algo_type: str, value: Any) -> Any:
         return 4
     if algo_type == "Reel":
         return 8
-    if algo_type in ("Booleen", "Caractere"):
+    if algo_type == "Caractere":
+        return 4
+    if algo_type == "Booleen":
         return 1
     if isinstance(value, list) and "Chaine" in algo_type:
-        return len(value)
+        return 4 * len(value)
     if isinstance(value, list) and "Tableau" in algo_type:
         return len(value)
     if isinstance(value, str):

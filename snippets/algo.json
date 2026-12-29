@@ -1,4 +1,16 @@
 {
+    "Lire un fichier binaire": {
+        "prefix": "fichier",
+        "body": [
+            "Ouvrir(${1:f}, \"${2:notes.bin}\", Lecture);",
+            "TantQue Non FinFichier(${1:f}) Faire",
+            "\tLire(${1:f}, ${3:x});",
+            "\tEcrire(${3:x});",
+            "FinTantQue;",
+            "Fermer(${1:f});"
+        ],
+        "description": "Parcourir un fichier binaire du début à la fin"
+    },
   "Algorithme Structure": {
     "prefix": ["algorithme", "algo"],
     "body": [

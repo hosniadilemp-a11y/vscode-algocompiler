@@ -199,7 +199,8 @@ def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 100
             os.chdir(file_dir)
 
         tracer = None
-        exec_globals: Dict[str, Any] = {"__name__": "__main__"}
+        from compiler.binary_files import FileRuntime
+        exec_globals: Dict[str, Any] = {"__name__": "__main__", "_algo_runtime": FileRuntime}
         try:
             if trace_fp is not None:
                 from compiler.debugger import TraceRunner, extract_runtime_snapshot
@@ -300,6 +301,7 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--check", metavar="FILE", help="Check syntax/semantics and print JSON diagnostics")
     group.add_argument("--transpile", metavar="FILE", help="Print generated Python code")
+    group.add_argument("--inspect-bin", metavar="FILE", help="Read-only ABIN preview")
     group.add_argument("--run", metavar="FILE", help="Compile and execute interactively")
     parser.add_argument(
         "--trace-out",
@@ -313,6 +315,17 @@ def main() -> int:
     if args.max_steps < 1:
         parser.error("--max-steps must be positive")
 
+    if args.inspect_bin is not None:
+        from compiler.bin_preview import inspect_binary
+        from compiler.binary_files import FileError
+        try:
+            print(inspect_binary(args.inspect_bin))
+            return 0
+        except FileError as exc:
+            print(str(exc), file=sys.stderr)
+        except (ValueError, AttributeError, TypeError, KeyError, OSError, RecursionError, IndexError):
+            print("Fichier binaire invalide ou illisible.", file=sys.stderr)
+        return 1
     if args.check is not None:
         return cmd_check(args.check)
     if args.transpile is not None:

@@ -110,7 +110,7 @@
       "patterns": [
         {
           "name": "support.function.builtin.algo",
-          "match": "(?i)\\b(Ecrire|Lire|Longueur|Concat|SousChaine|Abs|Sqrt|Racine|Puissance|Min|Max|Allouer|Liberer|Taille|Ouvrir|Fermer|LireLigne|EcrireLigne|FinFichier|Empiler|Depiler|Sommet|PileVide|Enfiler|Defiler|FileVide)\\b"
+          "match": "(?i)\\b(Écrire|Ecrire|Lire|Longueur|Concat|SousChaine|Abs|Sqrt|Racine|Puissance|Min|Max|Allouer|Liberer|Taille|Ouvrir|Fermer|Pointer|Position|TailleFichier|FinFichier|Empiler|Depiler|Sommet|PileVide|Enfiler|Defiler|FileVide)\\b"
         }
       ]
     },
@@ -118,7 +118,7 @@
       "patterns": [
         {
           "name": "constant.language.boolean.algo",
-          "match": "(?i)\\b(Vrai|Faux|NIL)\\b"
+          "match": "(?i)\\b(Vrai|Faux|NIL|Lecture|Ecriture|MiseAJour|Ajout)\\b"
         }
       ]
     },
