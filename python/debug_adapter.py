@@ -72,7 +72,8 @@ class Adapter:
             match = re.search(r"  # @algo (\d+)$", line)
             if match and 0 < int(match[1]) - offset <= last:
                 self.lines[i] = int(match[1]) - offset
-        self.source = {"name": path.name, "path": str(path)}
+        # Preserve the editor spelling (including short Windows paths and symlinks).
+        self.source = {"name": Path(args["program"]).name, "path": os.path.abspath(args["program"])}
         self.program = compile(generated, SOURCE_NAME, "exec")
         self.max_steps = max(1000, min(50000000, int(args.get("maxSteps", 1000000))))
         seed = args.get("initializationSeed", -1)
@@ -187,7 +188,10 @@ class Adapter:
             self.event("initialized")
         elif cmd == "setBreakpoints":
             source = args["source"].get("path", "")
-            same = os.path.normcase(os.path.abspath(source)) == os.path.normcase(self.source.get("path", ""))
+            try:
+                same = bool(source and self.source) and os.path.samefile(source, self.source["path"])
+            except (OSError, ValueError):
+                same = False
             valid = set(self.lines.values()) if same else set()
             points = [{"line": bp["line"], "verified": bp["line"] in valid} for bp in args.get("breakpoints", [])]
             if same:

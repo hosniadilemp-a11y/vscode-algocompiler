@@ -135,6 +135,19 @@ class DebugTests(unittest.TestCase):
         self.assertEqual(read_x(), "0")
         self.finish()
 
+    def test_breakpoint_file_alias(self):
+        path = Path(self.temp.name) / "alias.algo"
+        path.write_text("Algorithme A;\nDebut\n Ecrire(3);\nFin.", encoding="utf8")
+        self.path = str(path)
+        self.request("launch", program=self.path, stopOnEntry=False)
+        self.event("initialized")
+        for target, expected in [(path.with_name("other.algo"), False), (path.resolve(), True)]:
+            result = self.request("setBreakpoints", source={"path": str(target)}, breakpoints=[{"line": 3}])
+            self.assertEqual(result["breakpoints"][0]["verified"], expected)
+        self.request("configurationDone")
+        self.stopped(3, "breakpoint")
+        self.finish()
+
     def test_binary_cursor(self):
         source = next((ROOT / "examples/Fichiers").glob("02_*.algo")).read_text(encoding="utf8")
         line = next(i for i, text in enumerate(source.splitlines(), 1) if text.strip().startswith("Lire(f, e)"))

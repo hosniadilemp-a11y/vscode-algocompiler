@@ -1633,7 +1633,8 @@ def p_statements(p):
         # A Python context manager revisits its header on exit. Map the Algo
         # breakpoint to a single entry line so F10 consumes just one value.
         if statement.lstrip().startswith("with "):
-            statement = get_indent() + "pass\n" + statement
+            # A bare pass has no line event on Python 3.8 and 3.9.
+            statement = get_indent() + f"_algo_read_line = {p.lineno(index)}\n" + statement
         first, newline, rest = statement.partition("\n")
         statement = f"{first}  # @algo {p.lineno(index)}{newline}{rest}"
     p[0] = f"{p[1]}\n{statement}" if index == 2 else statement
