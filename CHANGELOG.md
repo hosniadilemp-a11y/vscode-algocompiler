@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.5.0] — Version de test du 29 décembre 2026
+## [1.5.0] - 2026-12-29
 
 - Ouvrez un fichier avec `f := Ouvrir("notes.bin", Lecture);`. Les variantes avec `=` et `<-` sont aussi acceptées. Les suggestions et le modèle `fichier` suivent cette syntaxe.
 - Le chapitre 07 sur les fichiers suit le chapitre 06 sur les structures. Le chapitre 05 réunit pointeurs et allocation dynamique.
