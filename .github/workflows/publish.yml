@@ -1,12 +1,11 @@
-name: AlgoCompiler
+name: AlgoCompiler 1.4.0 release
 on:
   push:
-    branches: [main, 'release/**', 'test/**']
-    tags: ['v*']
-  pull_request:
-  workflow_dispatch:
+    branches: ['release/1.4.0']
+    paths: ['.github/workflows/publish.yml']
 permissions:
   contents: read
+concurrency: algocompiler-release-1.4.0
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -14,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: c86559586f1ba027aa0a4bbfa24f2a15d0a19150
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -22,18 +22,53 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify publisher, name and version
+        run: |
+          node -e "const p=require('./package.json'); if(p.name!=='algocompiler'||p.publisher!=='algocompiler'||p.version!=='1.4.0')process.exit(1)"
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: xvfb-run -a npm run test:host
       - run: npm run package
+      - name: Check packaged examples and file support
+        run: |
+          python - <<'PY'
+          import json, zipfile
+          with zipfile.ZipFile('algocompiler-1.4.0.vsix') as z:
+              files = set(z.namelist())
+              course = json.loads(z.read('extension/examples/catalog.json'))
+              assert len(course) == 10
+              paths = {'extension/examples/'+e['path'] for c in course for e in c['examples']}
+              assert len(paths) == 64 and paths <= files
+              assert 'extension/python/compiler/binary_files.py' in files
+              assert 'extension/out/examples.js' in files
+              assert not any(p.endswith('.bin') for p in files)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: algocompiler
-          path: '*.vsix'
+          path: algocompiler-1.4.0.vsix
           if-no-files-found: error
-  publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  tag:
+    if: github.repository == 'hosniadilemp-a11y/vscode-algocompiler' && github.ref == 'refs/heads/release/1.4.0'
     needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the tested commit on main without replacing any existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: c86559586f1ba027aa0a4bbfa24f2a15d0a19150
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.4.0" --silent 2>/dev/null; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/v1.4.0 -f sha="$RELEASE_SHA" --silent
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.4.0" --jq .object.sha)" = "$RELEASE_SHA"
+  publish:
+    needs: tag
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -42,18 +77,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/v1.4.0
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify version and inclusion in main
+      - name: Check that the tag matches the commit that passed
         run: |
           set -eu
-          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          test "$(git rev-parse HEAD)" = c86559586f1ba027aa0a4bbfa24f2a15d0a19150
           git merge-base --is-ancestor HEAD origin/main
+          test "$(node -p "require('./package.json').version")" = 1.4.0
       - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           name: algocompiler
-      - run: ./node_modules/.bin/vsce publish --oidc --packagePath "algocompiler-$(node -p "require('./package.json').version").vsix"
+      - run: ./node_modules/.bin/vsce publish --oidc --packagePath algocompiler-1.4.0.vsix
