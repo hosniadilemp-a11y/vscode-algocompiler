@@ -75,7 +75,7 @@ Debut
                 Si c = '+' Alors res := n1 + n2; Fsi
                 Si c = '-' Alors res := n1 - n2; Fsi
                 Si c = '*' Alors res := n1 * n2; Fsi
-                Si c = '/' Alors res := n1 / n2; Fsi
+                Si c = '/' Alors res := n1 Div n2; Fsi
                 
                 Empiler(p, res);
             Fsi

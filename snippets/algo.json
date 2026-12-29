@@ -16,7 +16,7 @@
     "body": [
       "Algorithme ${1:MonAlgorithme};",
       "Var",
-      "    ${2:x} : ${3|Entier,Reel,Chaine,Booleen,Caractere|};",
+      "    ${2:x} : ${3|Entier,Reel,Booleen,Caractere|};",
       "Debut",
       "    ${0:Ecrire(\"Bonjour !\");}",
       "Fin."
@@ -77,7 +77,7 @@
       "Var",
       "    ${5:res} : ${4:Entier};",
       "Debut",
-      "    ${0:res := x;}",
+      "    ${5:res} := ${2:x};$0",
       "    Retourner(${5:res});",
       "Fin;"
     ],
@@ -90,7 +90,7 @@
       "Var",
       "    ${4:tmp} : ${3:Entier};",
       "Debut",
-      "    ${0}",
+      "    ${4:tmp} := ${2:x};$0",
       "Fin;"
     ],
     "description": "Déclaration d'une Procedure sans valeur de retour"
@@ -99,25 +99,31 @@
     "prefix": ["type", "enregistrement"],
     "body": [
       "Type ${1:Etudiant} = Enregistrement",
-      "    ${2:nom} : ${3:Chaine};",
+      "    ${2:nom}[${3:40}] : Chaine;",
       "    ${4:note} : ${5:Reel};",
       "Fin;"
     ],
     "description": "Déclaration d'un type Enregistrement"
   },
-  "Ecrire": {
-    "prefix": "ecrire",
-    "body": [
-      "Ecrire(${1:\"Message\"});$0"
-    ],
-    "description": "Afficher une valeur dans la console"
+  "Déclarer un tableau": {
+    "prefix": "tab",
+    "body": ["${1:t}[${2:10}] : ${3:Entier};$0"],
+    "description": "Tableau avec une taille fixe"
   },
-  "Lire": {
-    "prefix": "lire",
-    "body": [
-      "Lire(${1:x});$0"
-    ],
-    "description": "Lire une entrée clavier dans une variable"
+  "Déclarer une matrice": {
+    "prefix": "mat",
+    "body": ["${1:m}[${2:3}][${3:4}] : ${4:Entier};$0"],
+    "description": "Matrice avec lignes et colonnes"
+  },
+  "Déclarer une chaîne": {
+    "prefix": "chfixe",
+    "body": ["${1:texte}[${2:80}] : Chaine;$0"],
+    "description": "Chaîne avec place pour le terminateur"
+  },
+  "Déclarer un fichier typé": {
+    "prefix": "ficdecl",
+    "body": ["${1:f} : Fichier de ${2:Entier};$0"],
+    "description": "Déclarer un fichier binaire typé"
   },
   "Territory Arena Bot": {
     "prefix": ["arenabot", "bot"],

@@ -41,7 +41,7 @@ t_LE      = r'<='
 t_GE      = r'>='
 t_GT      = r'>'
 t_ARROW   = r'->'
-# t_JUSQUA handled as function
+
 
 def t_MINUS(t):
     r'-(?!>)'          # minus only when NOT followed by >
@@ -112,15 +112,20 @@ def t_ASSIGN(t):
     return t
 
 def t_CHAR_LITERAL(t):
-    r"'[^']*'|\#0"
+    r"'[^'\r\n]*'|\#0"
     if t.value == '#0':
         t.value = '#0'   # keep as sentinel string for null char
     else:
-        t.value = t.value[1:-1]   # strip quotes
+        value = t.value[1:-1]
+        t.value = {r'\0': '#0', r'\n': '\n', r'\t': '\t'}.get(value, value)
+        if len(t.value) != 1 and value != r'\0':
+            errors.append({"line": t.lineno, "column": find_column(t.lexer.lexdata, t),
+                           "message": "Un caractère entre apostrophes contient un seul symbole.",
+                           "type": "Lexical Error", "error_code": "E1.caractere"})
     return t
 
 def t_STRING_LITERAL(t):
-    r'"[^"]*"'
+    r'"[^"\r\n]*"'
     raw = t.value[1:-1]   # strip quotes
     # process escape sequences
     raw = raw.replace('\\n', '\n').replace('\\t', '\t')
@@ -133,10 +138,6 @@ def t_NUMBER(t):
         t.value = float(t.value)
     else:
         t.value = int(t.value)
-    return t
-
-def t_JUSQUA(t):
-    r"[jJ][uU][sS][qQ][uU][aA]"
     return t
 
 def t_ID(t):

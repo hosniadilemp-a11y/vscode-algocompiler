@@ -656,6 +656,13 @@ export class AlgoVariablesViewProvider implements vscode.WebviewViewProvider {
                     valTd.classList.add('val-false');
                 }
                 valTd.textContent = valStr;
+                if (info?.initialized === false && valStr !== '—') {
+                    const tag = document.createElement('span');
+                    tag.className = 'heap-tag';
+                    tag.textContent = 'Non initialisée';
+                    tag.title = 'Valeur aléatoire simulée avant la première écriture dans cette variable.';
+                    valTd.appendChild(tag);
+                }
 
                 // Address cell
                 const addrTd = document.createElement('td');

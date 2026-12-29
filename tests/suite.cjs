@@ -23,6 +23,7 @@ exports.run = async () => {
         const res = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, position);
         assert(res.items.some(item => item.label === field), field);
     }
+    await intelligenceSmokeTest();
     await catalogSmokeTest(extension);
     const doc = await open('12');
     await vscode.commands.executeCommand('algocompiler.check');
@@ -149,4 +150,56 @@ async function catalogSmokeTest(extension) {
     } finally {
         fs.rmSync(dir, {recursive:true,force:true});
     }
+}
+
+async function intelligenceSmokeTest() {
+    const doc = await vscode.workspace.openTextDocument({language: 'algo', content: [
+        'Type Element = Enregistrement', 'Debut', '    note : Reel;', 'Fin;',
+        '// Calcule la note pondérée', 'Fonction Calcul(x : Reel, poids : Reel) : Reel;',
+        'Debut', '    Retourner x * poids;', 'Fin;',
+        'Algorithme Controle;', 'Var notes[4] : Element; resultat : Reel;', 'Debut',
+        '    notes[0].note := 12.0;', '    resultat := Calcul(notes[0].note, 0.5);',
+        '    Ecrire(resultat);', 'Fin.'
+    ].join('\n')});
+    await vscode.window.showTextDocument(doc);
+    const text = doc.getText();
+    const pos = (word, skip = 0) => {
+        const offset = text.indexOf(word);
+        assert(offset >= 0, word);
+        return doc.positionAt(offset + skip);
+    };
+    const cmd = (name, ...args) => vscode.commands.executeCommand('vscode.execute' + name + 'Provider', doc.uri, ...args);
+    const fields = await cmd('CompletionItem', pos('notes[0].note', 'notes[0].'.length));
+    assert(fields.items.some(i => i.label === 'note'));
+    const sig = await cmd('SignatureHelp', pos('0.5);'));
+    assert(sig.signatures.some(i => i.label.includes('poids : Reel')));
+    assert.equal(sig.activeParameter, 1);
+    const fn = pos('Calcul(notes', 2);
+    const defs = await cmd('Definition', fn);
+    assert(defs.some(d => (d.targetSelectionRange || d.range).start.line === 5));
+    const refs = await cmd('Reference', fn);
+    assert(refs.some(r => r.range.start.line === 13));
+    const hovers = await cmd('Hover', fn);
+    assert(hovers.some(h => h.contents.some(c => c.value?.includes('pondérée'))));
+    const outline = await cmd('DocumentSymbol');
+    assert(outline.some(s => s.name === 'Calcul'));
+    assert(outline.some(s => s.name === 'Element'));
+    await vscode.commands.executeCommand('algocompiler.check');
+    assert(!vscode.languages.getDiagnostics(doc.uri).some(d => d.source === 'AlgoCompiler'));
+    for (const [line, code, token, value] of [
+        ['resultat = 4;', 'E2.affectation', '=', ':='],
+        ['Ecrire("😀", resutat);', 'E3.1', 'resutat', 'resultat']
+    ]) {
+        const broken = await vscode.workspace.openTextDocument({language: 'algo',
+            content: 'Algorithme Test;\nVar resultat : Reel;\nDebut\n    ' + line + '\nFin.'});
+        await vscode.window.showTextDocument(broken);
+        await vscode.commands.executeCommand('algocompiler.check');
+        const diag = vscode.languages.getDiagnostics(broken.uri).find(d => d.code === code);
+        assert(diag, code);
+        assert.equal(broken.getText(diag.range), token);
+        const fixes = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+            broken.uri, diag.range, 'quickfix', 10);
+        assert(fixes.some(f => f.edit?.get(broken.uri)?.some(e => e.newText === value)), code);
+    }
+    console.log('Typed completions, active parameters, definitions, references, hover, outline and both quick fixes passed.');
 }

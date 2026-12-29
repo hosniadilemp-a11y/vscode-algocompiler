@@ -144,7 +144,7 @@ def _write_trace_event(trace_fp: Any, event_obj: Dict[str, Any]) -> None:
         pass
 
 
-def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 1000000) -> int:
+def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 1000000, seed: Optional[int] = None) -> int:
     abs_path = os.path.abspath(file_arg)
     file_name = os.path.basename(abs_path)
     print(f"=== AlgoCompiler : {file_name} ===")
@@ -169,7 +169,7 @@ def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 100
             _write_trace_event(trace_fp, {"type": "error", "message": err_msg})
             return 1
 
-        py_code, errors = _compile_source(source)
+        py_code, errors = _compile_source(source, debug_lines=True)
         if errors:
             print("\nErreurs de compilation :", file=sys.stderr)
             for err in errors:
@@ -192,7 +192,7 @@ def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 100
             _write_trace_event(trace_fp, {"type": "done", "variables": {}})
             return 0
 
-        # Change working directory to the .algo file's folder so file I/O (Chapter 10) works naturally
+        # Change working directory to the .algo file's folder so file I/O (Chapter 07) works naturally
         orig_cwd = os.getcwd()
         file_dir = os.path.dirname(abs_path)
         if file_dir:
@@ -200,7 +200,7 @@ def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 100
 
         tracer = None
         from compiler.binary_files import FileRuntime
-        exec_globals: Dict[str, Any] = {"__name__": "__main__", "_algo_runtime": FileRuntime}
+        exec_globals: Dict[str, Any] = {"__name__": "__main__", "_algo_runtime": FileRuntime, "_algo_seed": seed}
         try:
             if trace_fp is not None:
                 from compiler.debugger import TraceRunner, extract_runtime_snapshot
@@ -245,8 +245,9 @@ def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 100
                     final_snapshot = tracer.last_variables
                 _write_trace_event(trace_fp, {"type": "done", "variables": final_snapshot})
             else:
-                compiled_obj = compile(py_code, f"{file_name} (AlgoCompiler)", "exec")
-                exec(compiled_obj, exec_globals)
+                # Enforce the same run budget when replay is disabled or unavailable.
+                from compiler.debugger import TraceRunner
+                TraceRunner(max_steps=max_steps, max_snapshots=0).run(py_code, exec_globals)
 
             print("\n=== Exécution terminée avec succès ===")
             return 0
@@ -267,9 +268,15 @@ def cmd_run(file_arg: str, trace_out: Optional[str] = None, max_steps: int = 100
             return 130
         except Exception as exc:
             try:
-                from compiler.french_exception_translator import translate_exception
+                from compiler.french_exception_translator import source_error
 
-                friendly = translate_exception(exc)
+                _, offset = _wrap_arena_bot_if_needed(source)
+                mapping = {}
+                for number, line in enumerate(py_code.split("\n"), 1):
+                    marker = re.search(r"  # @algo (\d+)$", line)
+                    if marker and int(marker[1]) > offset:
+                        mapping[number] = int(marker[1]) - offset
+                friendly = source_error(exc, mapping, "<string>")
             except Exception:
                 friendly = f"{type(exc).__name__}: {exc}"
             print(f"\nErreur d'exécution : {friendly}", file=sys.stderr)
@@ -309,6 +316,7 @@ def main() -> int:
         default=None,
         help="Write JSONL execution trace snapshots for the VS Code inspector",
     )
+    parser.add_argument("--seed", type=int, help="Reproduce simulated uninitialized values")
     parser.add_argument("--max-steps", type=int, default=1000000, help="Trace execution budget")
     parser.add_argument("--keep-open", action="store_true", help="Keep the VS Code terminal visible")
     args = parser.parse_args()
@@ -331,7 +339,7 @@ def main() -> int:
     if args.transpile is not None:
         return cmd_transpile(args.transpile)
     if args.run is not None:
-        status = cmd_run(args.run, trace_out=args.trace_out, max_steps=args.max_steps)
+        status = cmd_run(args.run, trace_out=args.trace_out, max_steps=args.max_steps, seed=args.seed)
         if args.keep_open and sys.stdin.isatty():
             try:
                 input("Appuyez sur Entrée pour fermer le terminal.")

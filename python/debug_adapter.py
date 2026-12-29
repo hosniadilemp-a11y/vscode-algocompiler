@@ -8,7 +8,7 @@ import sys
 import threading
 
 from compiler_cli import _compile_source, _wrap_arena_bot_if_needed
-from compiler.french_exception_translator import translate_exception
+from compiler.french_exception_translator import source_error
 from compiler.binary_files import FileRuntime
 from compiler.memory import build_memory, describe, visible
 
@@ -75,24 +75,28 @@ class Adapter:
         self.source = {"name": path.name, "path": str(path)}
         self.program = compile(generated, SOURCE_NAME, "exec")
         self.max_steps = max(1000, min(50000000, int(args.get("maxSteps", 1000000))))
+        seed = args.get("initializationSeed", -1)
+        self.seed = seed if isinstance(seed, int) and seed >= 0 else None
         self.action = "stepIn" if args.get("stopOnEntry", True) and not args.get("noDebug") else "continue"
         os.chdir(path.parent)
 
-    def store(self, value):
+    def store(self, value, pending=()):
         if not isinstance(value, (dict, list)) or not value:
             return 0
         key = len(self.refs) + 1
-        self.refs[key] = value
+        self.refs[key] = (value, pending)
         return key
 
     def variables(self, args):
-        data = self.refs.get(args["variablesReference"], {})
+        data, pending = self.refs.get(args["variablesReference"], ({}, ()))
         items = data.items() if isinstance(data, dict) else enumerate(data)
         start = max(0, args.get("start") or 0)
         count = min(1000, args.get("count") or 1000)
         values = []
         for name, value in islice(items, start, start + count):
             item = {"name": str(name), "value": describe(value), "variablesReference": self.store(value)}
+            if name in pending:
+                item["value"] += "  (non initialisée)"
             if isinstance(value, list):
                 item["indexedVariables"] = len(value)
             values.append(item)
@@ -155,7 +159,7 @@ class Adapter:
         status = 0
         def write(*items, sep=" ", end="\n", **_):
             self.event("output", category="stdout", output=sep.join(map(str, items)) + end)
-        env = {"__name__": "__main__", "_algo_runtime": FileRuntime, "input": self.read_input, "print": write}
+        env = {"__name__": "__main__", "_algo_runtime": FileRuntime, "_algo_seed": self.seed, "input": self.read_input, "print": write}
         try:
             sys.settrace(self.trace)
             exec(self.program, env)
@@ -163,7 +167,7 @@ class Adapter:
             status = 130
         except Exception as exc:
             status = 1
-            self.event("output", category="stderr", output=translate_exception(exc) + "\n")
+            self.event("output", category="stderr", output=source_error(exc, self.lines, SOURCE_NAME) + "\n")
         finally:
             sys.settrace(None)
             self.frames.clear()
@@ -204,10 +208,10 @@ class Adapter:
             frame = self.frames[args["frameId"] - 1]
             scopes = []
             if frame.f_locals is not frame.f_globals:
-                scopes.append(("Variables locales", visible(frame.f_locals)))
-            scopes.append(("Variables globales", visible(frame.f_globals)))
-            reply({"scopes": [{"name": name, "expensive": False, "variablesReference": self.store(data)}
-                              for name, data in scopes if data]})
+                scopes.append(("Variables locales", visible(frame.f_locals), frame.f_locals.get("_algo_pending", ())))
+            scopes.append(("Variables globales", visible(frame.f_globals), frame.f_globals.get("_algo_pending", ())))
+            reply({"scopes": [{"name": name, "expensive": False, "variablesReference": self.store(data, pending)}
+                              for name, data, pending in scopes if data]})
         elif cmd == "variables":
             reply(self.variables(args))
         elif cmd in ("continue", "stepIn", "stepOut", "next") and self.paused:

@@ -73,6 +73,18 @@ COMPILER_ERROR_CATALOG = {
 def get_compiler_error_catalog():
     return COMPILER_ERROR_CATALOG
 
+def source_error(exc, source_lines, filename):
+    """Map the innermost generated statement back to its Algo line."""
+    for frame in reversed(traceback.extract_tb(exc.__traceback__)):
+        if frame.filename != filename:
+            continue
+        # One statement may expand to multiple generated lines (Lire, assignments).
+        for line in range(frame.lineno, max(0, frame.lineno - 8), -1):
+            if line in source_lines:
+                return f"Ligne {source_lines[line]} — {translate_exception(exc)}"
+    return translate_exception(exc)
+
+
 def translate_exception(exc, py_code="", algo_code="", include_lineno=False):
     """
     Translates Python execution exceptions into student-appropriate,

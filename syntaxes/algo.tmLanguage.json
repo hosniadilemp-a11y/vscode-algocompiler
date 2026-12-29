@@ -19,7 +19,7 @@
       "patterns": [
         {
           "name": "comment.line.double-slash.algo",
-          "match": "//.*$"
+          "match": "(?://|#(?![0-9])).*$"
         }
       ]
     },
@@ -51,6 +51,10 @@
     },
     "numbers": {
       "patterns": [
+        {
+          "name": "markup.changed.algo",
+          "match": "\\b__[0-9]+__\\b"
+        },
         {
           "name": "constant.numeric.float.algo",
           "match": "\\b\\d+\\.\\d+\\b"

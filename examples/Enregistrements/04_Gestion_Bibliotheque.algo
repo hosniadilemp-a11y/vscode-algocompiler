@@ -146,7 +146,7 @@ Debut
 Fin;
 
 Procedure Rechercher_Par_Auteur(auth_nom : Chaine, stock[10] : Livre, n : Entier, cat_auth[5] : Auteur, na : Entier)
-Var i, id_a, idx_a : Entier;
+Var i, j, id_a, idx_a : Entier;
 Debut
     Ecrire("\nResultats pour l'auteur : "); Ecrire(auth_nom); Ecrire("\n");
     Pour i := 0 a na - 1 Faire

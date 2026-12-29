@@ -72,14 +72,14 @@ class DebugTests(unittest.TestCase):
         self.assertEqual(response["success"], ok, response)
         return response["body"] if ok else response["message"]
 
-    def start(self, source, entry=True, stops=()):
+    def start(self, source, entry=True, stops=(), seed=-1):
         if isinstance(source, int):
             path = next((ROOT / "test_chapters").glob(f"{source:02}_*.algo"))
         else:
             path = Path(self.temp.name) / "démo test.algo"
             path.write_text(source, encoding="utf-8")
         self.path = str(path)
-        self.request("launch", program=self.path, stopOnEntry=entry)
+        self.request("launch", program=self.path, stopOnEntry=entry, initializationSeed=seed)
         self.event("initialized")
         points = self.request("setBreakpoints", source={"path": self.path},
                               breakpoints=[{"line": i} for i in stops])["breakpoints"]
@@ -117,6 +117,22 @@ class DebugTests(unittest.TestCase):
         self.stopped(33, "breakpoint")
         self.request("next", threadId=1)
         self.stopped(34, "step")
+        self.finish()
+
+    def test_uninitialized_display_and_seed(self):
+        self.start("Algorithme A;\nVar x:Entier;\nDebut\n x:=0;\n Ecrire(x);\nFin.", seed=42)
+
+        def read_x():
+            scope = self.request("scopes", frameId=1)["scopes"][0]
+            items = self.request("variables", variablesReference=scope["variablesReference"])["variables"]
+            return next(v["value"] for v in items if v["name"] == "x")
+
+        self.stopped(4, "entry")
+        self.assertIn("non initialisée", read_x())
+        self.assertNotEqual(read_x().split()[0], "0")
+        self.request("next", threadId=1)
+        self.stopped(5, "step")
+        self.assertEqual(read_x(), "0")
         self.finish()
 
     def test_binary_cursor(self):

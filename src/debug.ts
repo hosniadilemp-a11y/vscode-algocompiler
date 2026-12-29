@@ -64,6 +64,7 @@ export function registerDebugger(context: vscode.ExtensionContext, getPython: ()
                 }
                 return {
                     ...defaults(doc?.fileName || ''),
+                    initializationSeed: vscode.workspace.getConfiguration('algocompiler').get('initializationSeed', -1),
                     maxSteps: vscode.workspace.getConfiguration('algocompiler').get('maxSteps', 1000000),
                     ...config
                 };

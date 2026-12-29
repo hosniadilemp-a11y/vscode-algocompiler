@@ -99,10 +99,34 @@ Le résultat est **10 21 30**. La lecture et l’écriture reconnaissent un fich
 - Le format AlgoCompiler **ABIN 1** réserve 4 octets aux entiers signés, 8 aux réels, 1 aux booléens et 4 aux caractères Unicode. Une chaîne fixe de N cases réserve 4 × N octets, terminateur inclus. Un champ Chaine sans dimension stocke sa longueur sur 4 octets puis son texte UTF-8. Les pointeurs sont reconstruits avec de nouvelles adresses. Pour conserver les liens entre plusieurs racines, sauvegardez-les dans un seul enregistrement.
 - Utilisez un nom **.bin** relatif au répertoire du programme enregistré. L’extension reconnaît son propre format. Les fichiers sont limités à 32 Mio et 500 000 valeurs. Une ouverture en écriture remplace les données à la fermeture. Les changements non fermés sont validés à la fin normale du programme et abandonnés en cas d’erreur. Une fermeture déjà effectuée reste effective.
 
+## Variables non initialisées
+
+Depuis la version 1.6.0, la déclaration d'un entier sans affectation lui donne une valeur simulée aléatoire non nulle. Elle reste stable jusqu'à la première écriture. Pour commencer un calcul à zéro, écrivez explicitement `somme := 0;`.
+
+~~~algo
+Algorithme Initialisation;
+Var somme : Entier;
+Debut
+    Ecrire(somme, somme);
+    somme := 0;
+    Ecrire(somme);
+Fin.
+~~~
+
+Les deux premières valeurs sont identiques et la troisième vaut zéro. Relancez le programme pour observer d'autres valeurs. Pour reproduire une démonstration, réglez `algocompiler.initializationSeed` sur 42, puis rétablissez -1 pour varier les tirages. La commande Python accepte aussi `--seed 42` avec `--run`.
+
+Les entiers et les réels reçoivent un nombre signé non nul, les booléens un tirage entre `Vrai` et `Faux`, les caractères et les chaînes des lettres dans la limite de leur capacité. Le compilateur réserve la fin de chaîne `#0`. Chaque case de tableau, de matrice et chaque champ de structure reçoit une valeur de son type. Un pointeur déclaré reste à `NIL` et un fichier reste fermé. Cette simulation ne lit aucune donnée de la mémoire physique.
+
+L’inspecteur indique **Non initialisée** avant la première écriture. Pour les tableaux et les structures, l’indicateur concerne la variable entière. Remplir une seule case suffit donc à retirer cette indication. Pensez à initialiser toutes les cases utilisées.
+
 ## Pendant le TP
 
-- **Suggestions** — `Ctrl+Espace` complète les variables, procédures, fonctions et champs après `e.` ou `p->`. Les modèles `algo`, `pour`, `si`, `sisinon`, `tantque`, `repeter`, `fonction`, `procedure`, `type`, `fichier` et `arenabot` fonctionnent avec `Tab`.
-- **Diagnostic** — survolez le soulignement ou ouvrez le panneau Problèmes. Pour un point-virgule manquant, `Ctrl+.` propose une correction si elle permet de compiler.
+- **Suggestions** — `Ctrl+Espace` tient compte des paramètres et variables locales. Après `promo[i].`, `p^.` ou `p->suiv->`, choisissez un champ. Lors de la saisie de `Ouvrir`, choisissez le mode proposé après la virgule.
+- **Appels** — sélectionnez une fonction, puis passez d’un argument à l’autre avec `Tab`. `Ctrl+Maj+Espace` rappelle le paramètre actif. Survolez un nom pour afficher son type, sa signature et le commentaire qui précède la déclaration.
+- **Navigation** — `F12` va à la définition, `Maj+F12` montre les références et `Ctrl+Maj+O` affiche les symboles du document.
+- **Modèles** — tapez `algo`, `tab`, `mat`, `chfixe`, `ficdecl`, `fichier`, `fonction`, `procedure`, `type`, `si`, `pour`, `tantque` ou `repeter`, puis validez la suggestion.
+- **Diagnostic** — survolez le soulignement ou ouvrez le panneau Problèmes. `Ctrl+.` propose, selon le cas, un point-virgule, une correction du nom ou le remplacement de `=` par `:=`. La forme `f = Ouvrir(...)` reste admise.
+- **Division** — `5 / 2` vaut `2.5`, même si les deux opérandes sont entières. Pour un quotient entier, utilisez `5 Div 2`, qui vaut `2`.
 - **Formatage** — utilisez la commande *Mettre le document en forme* pour réindenter le code.
 - **Mémoire** — cliquez sur AlgoCompiler dans la barre d’activité pour suivre les valeurs, les adresses simulées et le tas. Les commandes de relecture parcourent jusqu’à 500 instantanés, état final compris.
 - **Python** — utilisez *AlgoCompiler: Show Generated Python Code* pour examiner la traduction.
@@ -116,7 +140,8 @@ L’exécution est locale. Lancez uniquement les programmes de confiance. Le ter
 | `algocompiler.pythonPath` | vide | Chemin de Python. Par défaut `python` sous Windows et `python3` ailleurs. |
 | `algocompiler.checkOnType` | `true` | Vérifier le code pendant la saisie. |
 | `algocompiler.compileTimeoutMs` | 5000 | Délai maximal des vérifications en millisecondes. |
-| `algocompiler.maxSteps` | 1000000 | Budget d’événements Python pour une exécution avec inspection. Une instruction peut produire plusieurs événements. |
+| `algocompiler.initializationSeed` | -1 | Changer les valeurs simulées à chaque exécution ou choisir un entier de 0 à 2147483647 pour les reproduire. |
+| `algocompiler.maxSteps` | 1000000 | Budget d’événements Python par exécution. Une instruction peut produire plusieurs événements. |
 
 [Programmes de test](https://github.com/hosniadilemp-a11y/vscode-algocompiler/tree/main/test_chapters) · [Signaler un problème](https://github.com/hosniadilemp-a11y/vscode-algocompiler/issues)
 

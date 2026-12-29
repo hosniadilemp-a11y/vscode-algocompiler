@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { AlgoCompletionProvider, AlgoHoverProvider } from './completion';
+import { AlgoCompletionProvider, AlgoHoverProvider, AlgoNavigation, AlgoSignatureProvider } from './completion';
 import { AlgoVariablesViewProvider, VariablesMap } from './variablesView';
 
 interface CompilerError {
@@ -205,11 +205,11 @@ function runCompilerCheck(
             }
         }, timeoutMs);
 
-        proc.stdout.on('data', (chunk) => {
-            stdout += chunk.toString('utf8');
+        proc.stdout.setEncoding('utf8').on('data', (chunk) => {
+            stdout += chunk;
         });
-        proc.stderr.on('data', (chunk) => {
-            stderr += chunk.toString('utf8');
+        proc.stderr.setEncoding('utf8').on('data', (chunk) => {
+            stderr += chunk;
         });
 
         proc.on('error', (err) => {
@@ -260,6 +260,9 @@ function runCompilerCheck(
     });
 }
 
+// Opening, activating and saving a document can occur within one compiler run.
+const pending = new WeakMap<vscode.TextDocument, {version: number; check: Promise<CheckResult>}>();
+
 async function checkDocument(
     context: vscode.ExtensionContext,
     document: vscode.TextDocument,
@@ -270,7 +273,16 @@ async function checkDocument(
     }
 
     const version = document.version;
-    const result = await runCompilerCheck(context, document.getText());
+    const key = document.uri.toString();
+    clearTimeout(debounceTimers.get(key));
+    debounceTimers.delete(key);
+    let job = pending.get(document);
+    if (!job || job.version !== version) {
+        job = {version, check: runCompilerCheck(context, document.getText())};
+        pending.set(document, job);
+    }
+    const result = await job.check;
+    if (pending.get(document) === job) { pending.delete(document); }
     if (document.isClosed || document.version !== version) { return undefined; }
     const diagnostics: vscode.Diagnostic[] = [];
 
@@ -283,7 +295,7 @@ async function checkDocument(
         const missing = err.code === 'E2.semicolon';
         const startChar = missing ? Math.max(0, offset - 1) : offset;
         const endChar = missing ? offset : Math.min(lineObj.text.length, offset +
-            (lineObj.text.slice(offset).match(/^\w+/)?.[0].length || 1));
+            (lineObj.text.slice(offset).match(/^[\wéÉ]+/)?.[0].length || 1));
         const range = new vscode.Range(lineIndex, startChar, lineIndex, endChar);
 
         const diag = new vscode.Diagnostic(
@@ -384,6 +396,8 @@ async function runCurrentAlgo(context: vscode.ExtensionContext): Promise<void> {
     }
     startTraceWatcher(traceFile);
 
+    const seed = vscode.workspace.getConfiguration('algocompiler').get<number>('initializationSeed', -1);
+    const seedArgs = seed >= 0 ? ['--seed', String(seed)] : [];
     const maxSteps = vscode.workspace.getConfiguration('algocompiler').get<number>('maxSteps', 1000000);
     // Pass arguments directly to Python for consistent quoting and interactive Lire().
     algoTerminal?.dispose();
@@ -391,7 +405,7 @@ async function runCurrentAlgo(context: vscode.ExtensionContext): Promise<void> {
         name: 'AlgoCompiler',
         cwd: path.dirname(filePath),
         shellPath: pythonCmd,
-        shellArgs: ['-u', cliPath, '--run', filePath, '--trace-out', traceFile, '--max-steps', String(maxSteps), '--keep-open'],
+        shellArgs: ['-u', cliPath, '--run', filePath, '--trace-out', traceFile, '--max-steps', String(maxSteps), ...seedArgs, '--keep-open'],
         isTransient: true,
         message: 'AlgoCompiler · Ctrl+C pour interrompre',
     });
@@ -417,11 +431,11 @@ async function showGeneratedPython(context: vscode.ExtensionContext): Promise<vo
     let stdout = '';
     let stderr = '';
 
-    proc.stdout.on('data', (chunk) => {
-        stdout += chunk.toString('utf8');
+    proc.stdout.setEncoding('utf8').on('data', (chunk) => {
+        stdout += chunk;
     });
-    proc.stderr.on('data', (chunk) => {
-        stderr += chunk.toString('utf8');
+    proc.stderr.setEncoding('utf8').on('data', (chunk) => {
+        stderr += chunk;
     });
 
     let failed = false;
@@ -483,15 +497,18 @@ export function activate(context: vscode.ExtensionContext): void {
         )
     );
 
-    // IntelliSense & Hover
+    const navigation = new AlgoNavigation();
     context.subscriptions.push(
         vscode.languages.registerCompletionItemProvider(
             { language: 'algo' },
             new AlgoCompletionProvider(),
-            '.',
-            '>'
+            '.', '>', ':', '(', ','
         ),
-        vscode.languages.registerHoverProvider({ language: 'algo' }, new AlgoHoverProvider())
+        vscode.languages.registerSignatureHelpProvider('algo', new AlgoSignatureProvider(), '(', ','),
+        vscode.languages.registerDefinitionProvider('algo', navigation),
+        vscode.languages.registerReferenceProvider('algo', navigation),
+        vscode.languages.registerDocumentSymbolProvider('algo', navigation),
+        vscode.languages.registerHoverProvider('algo', new AlgoHoverProvider())
     );
 
     // Commands

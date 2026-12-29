@@ -188,6 +188,7 @@ def extract_runtime_snapshot(
         if map_key in mem_map and "size" in mem_map[map_key]:
             var_size = mem_map[map_key]["size"]
 
+        namespace = exec_globals if scope == "global" else (frame_locals or {})
         local_vars[display_key] = {
             "name": display_key,
             "value": format_algo_value(v),
@@ -196,7 +197,7 @@ def extract_runtime_snapshot(
             "size": var_size,
             "scope": scope,
             "isHeap": False,
-            "initialized": True,
+            "initialized": original_k not in namespace.get("_algo_pending", ()),
         }
 
     # Include dynamic heap blocks (_algo_heap)

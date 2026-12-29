@@ -1,8 +1,8 @@
 {
   "name": "algocompiler",
   "displayName": "AlgoCompiler — Langage Algorithmique",
-  "description": "Écrivez et déboguez vos algorithmes en français. 74 exemples et 30 exercices à compléter, fichiers binaires et exécution locale.",
-  "version": "1.5.0",
+  "description": "Écrivez, vérifiez et déboguez vos algorithmes en français. Suggestions contextuelles, aide aux paramètres, 74 exemples et 30 exercices.",
+  "version": "1.6.0",
   "publisher": "algocompiler",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -50,6 +50,13 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "configurationDefaults": {
+      "[algo]": {
+        "editor.wordBasedSuggestions": "off",
+        "editor.suggestSelection": "first",
+        "editor.parameterHints.enabled": true
+      }
+    },
     "languages": [
       {
         "id": "algo",
@@ -237,12 +244,19 @@
           "maximum": 30000,
           "description": "Maximum compilation time in milliseconds for background diagnostics."
         },
+        "algocompiler.initializationSeed": {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 2147483647,
+          "default": -1,
+          "description": "Valeurs simulées des variables non initialisées. Gardez -1 pour varier les valeurs à chaque exécution ou choisissez un entier positif ou nul pour les reproduire."
+        },
         "algocompiler.maxSteps": {
           "type": "integer",
           "minimum": 1000,
           "maximum": 50000000,
           "default": 1000000,
-          "description": "Nombre maximal d’événements Python par exécution avec inspection de la mémoire."
+          "description": "Nombre maximal d’événements Python par exécution."
         }
       }
     },
@@ -302,6 +316,11 @@
     "package": "vsce package",
     "test": "npm run compile && node --test tests/*.test.js && python -B -m unittest discover -s tests -v",
     "test:host": "npm run compile && node tests/host.cjs"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.31"
+    }
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

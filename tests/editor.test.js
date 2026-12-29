@@ -25,7 +25,8 @@ test('variables on multiple lines, comments and strings', () => {
 });
 test('records and linked lists', () => {
     for (const [id, text, expected] of [['06', 'e.', ['nom','promo','moyenne']], ['08','curr->',['val','suiv']]]) {
-        const doc = { getText: () => chapter(id), lineAt: () => ({text}) };
+        const source = chapter(id);
+        const doc = { getText: () => source, lineAt: () => ({text}), offsetAt: () => source.indexOf(text) + text.length };
         const items = new AlgoCompletionProvider().provideCompletionItems(doc, { character: text.length });
         assert.deepEqual(items.map(i => i.label), expected);
     }
@@ -47,7 +48,7 @@ test('indentation configuration uses valid regular expressions', () => {
 
 test('Ouvrir completion inserts the handle exactly once', () => {
     const snippet = text => {
-        const doc = { getText: () => text, lineAt: () => ({text}) };
+        const doc = { getText: () => text, lineAt: () => ({text}), offsetAt: () => text.length };
         const items = new AlgoCompletionProvider().provideCompletionItems(doc, { character: text.length });
         return String(items.find(i => i.label === 'Ouvrir').insertText);
     };

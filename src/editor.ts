@@ -43,7 +43,21 @@ export function registerEditing(context: vscode.ExtensionContext): void {
     }), vscode.languages.registerCodeActionsProvider('algo', {
         provideCodeActions(document, _range, actionContext) {
             return actionContext.diagnostics.flatMap(d => {
-                if (d.source !== 'AlgoCompiler' || d.code !== 'E2.semicolon') { return []; }
+                if (d.source !== 'AlgoCompiler') { return []; }
+                const current = document.getText(d.range);
+                const spelling = /^.*« ([\wéÉ]+) ».*Vouliez-vous écrire « ([\wéÉ]+) »/.exec(d.message);
+                const assignment = d.code === 'E2.affectation' && current === '=';
+                if (assignment || (spelling && spelling[1] === current)) {
+                    const value = assignment ? ':=' : spelling![2];
+                    const action = new vscode.CodeAction('Remplacer « ' + current + ' » par « ' + value + ' »',
+                        vscode.CodeActionKind.QuickFix);
+                    action.diagnostics = [d];
+                    action.isPreferred = assignment;
+                    action.edit = new vscode.WorkspaceEdit();
+                    action.edit.replace(document.uri, d.range, value);
+                    return [action];
+                }
+                if (d.code !== 'E2.semicolon') { return []; }
                 const position = d.range.end;
                 if (document.lineAt(position.line).text.slice(0, position.character).endsWith(';')) { return []; }
                 const action = new vscode.CodeAction('Ajouter le point-virgule manquant', vscode.CodeActionKind.QuickFix);

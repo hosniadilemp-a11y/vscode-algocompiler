@@ -1,15 +1,6 @@
 import * as vscode from 'vscode';
 
-interface RecordField {
-    name: string;
-    type: string;
-}
-
-interface ParsedDocument {
-    recordTypes: Map<string, RecordField[]>;
-    variables: Map<string, string>;
-    functions: Map<string, { kind: 'Fonction' | 'Procedure'; signature: string }>;
-}
+import { describe, LanguageModel, modelFor, SymbolInfo } from './language';
 
 const KEYWORD_DOCS: Record<string, string> = {
     algorithme: 'Déclare le nom du programme principal.\n\n```algo\nAlgorithme MonProgramme;\n```',
@@ -62,10 +53,11 @@ const KEYWORD_DOCS: Record<string, string> = {
     lire: '`Lire(f, x);` lit une valeur du fichier. Lit une valeur saisie au clavier dans une variable.\n\n`Lire(x);`',
     longueur: 'Retourne le nombre de caractères d’une chaîne.\n\n`Longueur(s) : Entier`',
     concat: 'Concatène deux chaînes de caractères.\n\n`Concat(s1, s2) : Chaine`',
-    souschaine: 'Extrait une sous-chaîne.\n\n`SousChaine(s, debut, longueur) : Chaine`',
+    souschaine: 'Extrait une sous-chaîne. La première position vaut 1.\n\n`SousChaine(s, debut, longueur) : Chaine`',
     allouer: 'Alloue dynamiquement de la mémoire pour un pointeur.\n\n`p := Allouer(Taille(Entier));`',
     liberer: 'Libère la mémoire allouée dynamiquement pour un pointeur.\n\n`Liberer(p);`',
     taille: 'Taille en octets. Utilisez Taille(Etudiant) pour un type fixe et Taille(e) pour une valeur variable.',
+    ascii: 'Renvoie le code du caractère. Exemple : `Ascii(\'A\')` vaut 65.',
     abs: 'Retourne la valeur absolue d’un nombre.',
     sqrt: 'Retourne la racine carrée d’un nombre positif.',
     puissance: 'Calcule `a` élevé à la puissance `b`.',
@@ -80,7 +72,7 @@ const KEYWORDS = [
     'TantQue', 'FinTantQue',
     'Repeter', 'Jusqua',
     'Fonction', 'Procedure', 'Retourner',
-    'Tableau',
+    'Tableau', 'de',
 ];
 
 const TYPES = ['Entier', 'Reel', 'Chaine', 'Booleen', 'Caractere', 'Fichier'];
@@ -108,205 +100,288 @@ const BUILTINS: Array<{ name: string; snippet: string; detail: string }> = [
     { name: 'Max', snippet: 'Max($1, $2)', detail: 'Maximum' },
 ];
 
-const CONSTANTS = ['Vrai', 'Faux', 'NIL', 'Lecture', 'Ecriture', 'MiseAJour', 'Ajout'];
+const MODES = ['Lecture', 'Ecriture', 'MiseAJour', 'Ajout'];
 const OPERATORS = ['Mod', 'Div', 'Et', 'Ou', 'Non'];
+const SIGNATURES: Record<string, string[]> = {
+    ouvrir: ['Ouvrir(nom : Chaine, mode : Lecture | Ecriture | MiseAJour | Ajout) : Fichier'],
+    fermer: ['Fermer(f : Fichier)'], pointer: ['Pointer(f : Fichier, décalage : Entier)'],
+    position: ['Position(f : Fichier) : Entier'], taillefichier: ['TailleFichier(f : Fichier) : Entier'],
+    finfichier: ['FinFichier(f : Fichier) : Booleen'],
+    lire: ['Lire(variable, …)', 'Lire(f : Fichier, variable, …)'],
+    ecrire: ['Ecrire(expression, …)', 'Ecrire(f : Fichier, valeur, …)'],
+    longueur: ['Longueur(texte : Chaine) : Entier'], concat: ['Concat(texte1, texte2, …) : Chaine'],
+    souschaine: ['SousChaine(texte : Chaine, position : Entier, longueur facultative : Entier) : Chaine'],
+    allouer: ['Allouer(octets : Entier) : Pointeur'], taille: ['Taille(type ou variable) : Entier'],
+    liberer: ['Liberer(p : Pointeur)'], ascii: ['Ascii(c : Caractere) : Entier'],
+    abs: ['Abs(nombre)'], sqrt: ['Sqrt(nombre) : Reel'], puissance: ['Puissance(base, exposant)'],
+    min: ['Min(a, b, …)', 'Min(tableau)'], max: ['Max(a, b, …)', 'Max(tableau)']
+};
 
-export function parseAlgoDocument(text: string): ParsedDocument {
-    text = text.replace(/"[^"\r\n]*"|'[^'\r\n]*'|\/\/.*|#(?!\d).*/g, ' ');
-    const recordTypes = new Map<string, RecordField[]>();
-    const variables = new Map<string, string>();
-    const functions = new Map<string, { kind: 'Fonction' | 'Procedure'; signature: string }>();
+const isFile = (s?: SymbolInfo) => /^fichier\b/i.test(s?.type || '');
+const plainType = (type: string) => type.toLowerCase().replace(/\s/g, '');
+const fileElement = (s?: SymbolInfo) => s?.type.match(/^fichier\s+de\s+(.+)$/i)?.[1];
+const priority = (rank: number, name: string) => String(rank) + '_' + name.toLowerCase();
+const keywordDoc = (word: string) => Object.prototype.hasOwnProperty.call(KEYWORD_DOCS, word.toLowerCase())
+    ? KEYWORD_DOCS[word.toLowerCase()] : undefined;
 
-    // 1. Record types: Type Nom = Enregistrement ... Fin;
-    const typeRegex = /^\s*Type\s+([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)\s*=\s*Enregistrement([\s\S]*?)^\s*Fin\s*;/gim;
-    let tm: RegExpExecArray | null;
-    while ((tm = typeRegex.exec(text)) !== null) {
-        const typeName = tm[1];
-        const body = tm[2] || '';
-        const fields: RecordField[] = [];
-        const fieldRegex = /([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)\s*(?:\[[^\]]+\])?\s*:\s*([\^a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)/g;
-        let fm: RegExpExecArray | null;
-        while ((fm = fieldRegex.exec(body)) !== null) {
-            fields.push({ name: fm[1], type: fm[2] });
-        }
-        recordTypes.set(typeName.toLowerCase(), fields);
-    }
+// The structure is kept for consumers that inspect a source string without an editor.
+export function parseAlgoDocument(text: string) {
+    const model = new LanguageModel(text);
+    return {
+        recordTypes: new Map([...model.records].map(([name, record]) =>
+            [name.toLowerCase(), record.children.map(f => ({name: f.text, type: f.type}))])),
+        variables: new Map([...model.globals].filter(([, s]) => s.kind === 'variable').map(([name, s]) => [name, s.type])),
+        functions: new Map([...model.routines].map(([name, s]) =>
+            [name, {kind: s.kind === 'function' ? 'Fonction' : 'Procedure', signature: describe(s)}]))
+    };
+}
 
-    // 2. Var blocks
-    const varBlockRegex = /^\s*Var\b([\s\S]*?)(?=^\s*(?:Debut|Const|Type|Fonction|Procedure|Algorithme)\b|(?![\s\S]))/gim;
-    let vm: RegExpExecArray | null;
-    while ((vm = varBlockRegex.exec(text)) !== null) {
-        const block = vm[1] || '';
-        for (const decl of block.split(';')) {
-            const clean = decl.replace(/\/\/.*$/gm, '').trim();
-            const colonIdx = clean.indexOf(':');
-            if (colonIdx <= 0) {
-                continue;
-            }
-            const namesPart = clean.slice(0, colonIdx).trim();
-            const typePart = clean.slice(colonIdx + 1).trim();
-            if (!namesPart || !typePart) {
-                continue;
-            }
-            for (const rawName of namesPart.split(',')) {
-                const nameMatch = rawName.trim().match(/^([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)/);
-                if (nameMatch) {
-                    variables.set(nameMatch[1], typePart);
-                }
-            }
-        }
-    }
+function simple(name: string, kind: vscode.CompletionItemKind, rank = 5) {
+    const item = new vscode.CompletionItem(name, kind);
+    item.sortText = priority(rank, name);
+    const doc = keywordDoc(name);
+    if (doc) { item.documentation = new vscode.MarkdownString(doc); }
+    return item;
+}
 
-    // 3. Functions & Procedures (+ their parameters)
-    const fnRegex = /^\s*(Fonction|Procedure)\s+([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)\s*\(([^)]*)\)(?:\s*:\s*([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*))?/gim;
-    let fm: RegExpExecArray | null;
-    while ((fm = fnRegex.exec(text)) !== null) {
-        const kind = fm[1].toLowerCase() === 'fonction' ? 'Fonction' : 'Procedure';
-        const fnName = fm[2];
-        const params = (fm[3] || '').trim();
-        const retType = fm[4] ? ` : ${fm[4]}` : '';
-        functions.set(fnName, { kind, signature: `${kind} ${fnName}(${params})${retType}` });
+function symbolItem(s: SymbolInfo, rank: number) {
+    const K = vscode.CompletionItemKind;
+    const item = new vscode.CompletionItem(s.text, {
+        field: K.Field, record: K.Struct, variable: K.Variable, parameter: K.Variable,
+        constant: K.Constant, function: K.Function, procedure: K.Method
+    }[s.kind]);
+    item.sortText = priority(rank, s.text);
+    item.detail = describe(s);
+    const origin = s.owner ? (s.kind === 'field' ? 'Champ de ' : 'Dans ') + s.owner.text : '';
+    item.documentation = new vscode.MarkdownString([origin, s.comment].filter(Boolean).join('\n\n'));
+    return item;
+}
 
-        for (const p of params.split(',')) {
-            const pMatch = p.trim().match(/^(?:Var\s+)?([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)(?:\[[^\]]*\])*\s*:\s*(.+)$/i);
-            if (pMatch) {
-                variables.set(pMatch[1], pMatch[2].trim());
-            }
-        }
-    }
-
-    return { recordTypes, variables, functions };
+function accepts(s: SymbolInfo, expected?: string) {
+    if (!expected || s.kind === 'constant') { return false; }
+    const type = plainType(s.type), target = plainType(expected);
+    return type + s.dimensions === target || (type === 'chaine' && target === 'chaine') ||
+        (target === 'entier' && type === 'entier' && !s.dimensions);
 }
 
 export class AlgoCompletionProvider implements vscode.CompletionItemProvider {
-    provideCompletionItems(
-        document: vscode.TextDocument,
-        position: vscode.Position
-    ): vscode.CompletionItem[] {
-        const text = document.getText();
-        const parsed = parseAlgoDocument(text);
-        const linePrefix = document.lineAt(position).text.slice(0, position.character);
+    provideCompletionItems(document: vscode.TextDocument, position: vscode.Position): vscode.CompletionItem[] {
+        const model = modelFor(document);
+        const offset = document.offsetAt(position);
+        if (model.excludedAt(offset)) { return []; }
+        const line = document.lineAt(position).text;
+        const prefix = line.slice(0, position.character);
+        const start = offset - (prefix.match(/[a-zA-Z_éÉ][a-zA-Z_0-9éÉ]*$/)?.[0].length || 0);
+        const prev = model.before(start);
+        const op = model.tokens[prev]?.text;
+        const fields = model.members(prev, offset);
+        if (fields) { return fields.map(f => symbolItem(f, 0)); }
 
-        // Field completion after `var.` or `ptr->`
-        const memberMatch = linePrefix.match(/([a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*)(?:\[[^\]]*\])?(?:\.|->)[a-zA-ZÀ-ÿ0-9_]*$/);
-        if (memberMatch) {
-            const varName = memberMatch[1];
-            const rawType = parsed.variables.get(varName);
-            if (rawType) {
-                const cleanType = rawType.replace(/^\^/, '').replace(/^Pointeur\s+sur\s+/i, '').trim().toLowerCase();
-                const fields = parsed.recordTypes.get(cleanType);
-                if (fields && fields.length > 0) {
-                    return fields.map((f) => {
-                        const item = new vscode.CompletionItem(f.name, vscode.CompletionItemKind.Field);
-                        item.detail = `${f.name} : ${f.type}`;
-                        return item;
-                    });
+        const K = vscode.CompletionItemKind;
+        const visible = model.visible(offset);
+        const values = [...visible.values()];
+        const files = values.filter(isFile);
+        const call = model.callAt(start);
+        const builtin = call?.name.toLowerCase();
+        const argument = call?.index ?? -1;
+        const handle = call && visible.get(call.first);
+        const suffix = line.slice(position.character).replace(/^[a-zA-Z_0-9éÉ]*/, '').trimStart();
+        const existingCall = suffix.startsWith('(');
+        const existingEnd = suffix.startsWith(';');
+        const types = () => [...TYPES.map(t => simple(t, K.TypeParameter, 2)),
+            ...[...model.records.values()].map(r => symbolItem(r, 1))];
+
+        if (op === ':' || (op === '^' && model.tokens[prev - 1]?.text === ':') ||
+            op?.toLowerCase() === 'de') {
+            const items = types();
+            if (op === ':') {
+                const file = simple('Fichier de', K.Snippet, 2);
+                file.insertText = new vscode.SnippetString('Fichier de ${1:Entier}');
+                items.push(file);
+            }
+            return items;
+        }
+        if (builtin === 'ouvrir' && argument === 1) {
+            return MODES.map(m => simple(m, K.EnumMember, 0));
+        }
+        if (argument === 0 && ['pointer','fermer','position','taillefichier','finfichier'].includes(builtin || '')) {
+            return files.map(f => symbolItem(f, 0));
+        }
+        if (builtin === 'taille') {
+            return [...types().filter(i => i.label !== 'Fichier'), ...values.map(s => symbolItem(s, 1))];
+        }
+        if (builtin === 'liberer') {
+            return values.filter(v => v.type.startsWith('^')).map(s => symbolItem(s, 0));
+        }
+        const callee = call && model.routines.get(call.name);
+        const param = callee?.children.filter(s => s.kind === 'parameter')[argument];
+        const assigned = [':=', '<-', '='].includes(op) ? visible.get(model.tokens[prev - 1]?.text) : undefined;
+        const fileIO = (builtin === 'lire' || builtin === 'ecrire') && argument > 0 && isFile(handle);
+        const expected = fileIO ? fileElement(handle) : param?.type ||
+            (builtin === 'pointer' && argument === 1 ? 'Entier' :
+            (builtin === 'longueur' || builtin === 'ouvrir' || (builtin === 'souschaine' && argument === 0)) ?
+                'Chaine' : assigned?.type);
+        const writable = builtin === 'lire' || param?.byRef;
+        const candidates = values.filter(v => (!writable || v.kind !== 'constant') &&
+            (!isFile(v) || (argument === 0 && (builtin === 'lire' || builtin === 'ecrire')) ||
+             isFile(param) || (!call && !assigned)));
+        const items = candidates.map(v => symbolItem(v, accepts(v, expected) ? 0 : v.owner ? 1 : 2));
+        if (writable) { return items; }
+        const expression = !!call || op === ':=' || op === '<-' || op === '=' ||
+            /^(?:si|tantque|retourner|jusqua)$/i.test(op || '');
+        const afterAssignment = [':=', '<-', '='].includes(op);
+        if (!expression) {
+            for (const word of KEYWORDS) {
+                if (word === 'Retourner' && model.scope(offset)?.kind !== 'function') { continue; }
+                items.push(simple(word, K.Keyword, 4));
+            }
+        }
+        for (const word of ['Vrai', 'Faux', 'NIL']) {
+            const rank = (expected?.toLowerCase() === 'booleen' && word !== 'NIL') ||
+                (expected?.startsWith('^') && word === 'NIL') ? 0 : 5;
+            items.push(simple(word, K.Constant, rank));
+        }
+        for (const word of OPERATORS) { items.push(simple(word, K.Operator)); }
+
+        const insert = (item: vscode.CompletionItem, snippet: string) => {
+            if (existingCall) { return; }
+            item.insertText = new vscode.SnippetString(existingEnd ? snippet.replace(/;$/, '') : snippet);
+            if (snippet.includes('(') && snippet.includes('$')) {
+                item.command = {command: 'editor.action.triggerParameterHints', title: 'Afficher les paramètres'};
+            }
+        };
+        for (const s of model.routines.values()) {
+            if (expression && s.kind === 'procedure') { continue; }
+            const item = symbolItem(s, expected && plainType(expected) === plainType(s.type) ? 0 : 3);
+            const slots = s.children.filter(c => c.kind === 'parameter')
+                .map((p, i) => '${' + (i + 1) + ':' + p.text + '}');
+            insert(item, s.text + '(' + slots.join(', ') + ')' + (s.kind === 'procedure' ? ';' : ''));
+            items.push(item);
+        }
+        const defaultHandle = files.find(f => f.owner) || files[0];
+        for (const b of BUILTINS) {
+            if (model.routines.has(b.name)) { continue; }
+            const opening = b.name === 'Ouvrir';
+            if (expression && b.snippet.endsWith(';') && !(opening && afterAssignment && (!assigned || isFile(assigned)))) { continue; }
+            if (opening && call) { continue; }
+            const allocate = b.name === 'Allouer' && assigned?.type.startsWith('^');
+            const item = simple(b.name, K.Function, opening && isFile(assigned) || allocate ? 0 : 3);
+            item.detail = SIGNATURES[b.name.toLowerCase()]?.[0] || b.detail;
+            let snippet = opening && afterAssignment
+                ? 'Ouvrir("${1:notes.bin}", ${2|Lecture,Ecriture,MiseAJour,Ajout|});'
+                : b.snippet;
+            if (defaultHandle) {
+                snippet = snippet.replace('${1:f}', '${1:' + defaultHandle.text + '}');
+                if (b.name === 'Pointer') {
+                    const type = fileElement(defaultHandle);
+                    if (type && /^[a-zA-Z_éÉ]\w*$/.test(type)) { snippet = snippet.replace(':Entier}', ':' + type + '}'); }
                 }
             }
-        }
-
-        const items: vscode.CompletionItem[] = [];
-
-        for (const kw of KEYWORDS) {
-            const item = new vscode.CompletionItem(kw, vscode.CompletionItemKind.Keyword);
-            const doc = KEYWORD_DOCS[kw.toLowerCase()];
-            if (doc) {
-                item.documentation = new vscode.MarkdownString(doc);
-            }
+            if (allocate) { snippet = 'Allouer(Taille(${1:' + assigned!.type.slice(1) + '}))'; }
+            insert(item, snippet);
             items.push(item);
         }
-
-        for (const t of TYPES) {
-            const item = new vscode.CompletionItem(t, vscode.CompletionItemKind.TypeParameter);
-            const doc = KEYWORD_DOCS[t.toLowerCase()];
-            if (doc) {
-                item.documentation = new vscode.MarkdownString(doc);
-            }
-            items.push(item);
-        }
-
-        const afterAssignment = /(?::=|<-|=)\s*[a-z]*$/i.test(linePrefix);
-        for (const b of BUILTINS) {
-            const item = new vscode.CompletionItem(b.name, vscode.CompletionItemKind.Function);
-            item.insertText = new vscode.SnippetString(b.name === 'Ouvrir' && afterAssignment
-                ? 'Ouvrir("${1:notes.bin}", ${2|Lecture,Ecriture,MiseAJour,Ajout|});'
-                : b.snippet);
-            item.detail = b.detail;
-            const doc = KEYWORD_DOCS[b.name.toLowerCase()];
-            if (doc) {
-                item.documentation = new vscode.MarkdownString(doc);
-            }
-            items.push(item);
-        }
-
-        for (const c of CONSTANTS) {
-            items.push(new vscode.CompletionItem(c, vscode.CompletionItemKind.Constant));
-        }
-
-        for (const op of OPERATORS) {
-            items.push(new vscode.CompletionItem(op, vscode.CompletionItemKind.Operator));
-        }
-
-        // Document symbols: record types, variables, functions
-        for (const [typeKey, fields] of parsed.recordTypes.entries()) {
-            const item = new vscode.CompletionItem(typeKey, vscode.CompletionItemKind.Struct);
-            item.detail = `Enregistrement (${fields.map((f) => f.name).join(', ')})`;
-            items.push(item);
-        }
-
-        for (const [varName, varType] of parsed.variables.entries()) {
-            const item = new vscode.CompletionItem(varName, vscode.CompletionItemKind.Variable);
-            item.detail = `${varName} : ${varType}`;
-            items.push(item);
-        }
-
-        for (const [fnName, fnInfo] of parsed.functions.entries()) {
-            const item = new vscode.CompletionItem(fnName, vscode.CompletionItemKind.Function);
-            item.detail = fnInfo.signature;
-            item.insertText = new vscode.SnippetString(`${fnName}($1)`);
-            items.push(item);
-        }
-
         return items;
     }
 }
 
+function wordAt(document: vscode.TextDocument, position: vscode.Position) {
+    const model = modelFor(document);
+    const offset = document.offsetAt(position);
+    let i = model.before(offset + 1);
+    // Navigation at the end of a name should still work next to punctuation.
+    if (model.tokens[i]?.start === offset && !/^[a-zA-Z_éÉ]/.test(model.tokens[i].text)
+        && model.tokens[i - 1]?.end === offset) { i--; }
+    const token = model.tokens[i];
+    if (!token || offset > token.end || model.excludedAt(offset)) { return; }
+    return {model, token, symbol: model.symbolAt(i)};
+}
+
 export class AlgoHoverProvider implements vscode.HoverProvider {
-    provideHover(
-        document: vscode.TextDocument,
-        position: vscode.Position
-    ): vscode.Hover | undefined {
-        const range = document.getWordRangeAtPosition(position, /[a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]*/);
-        if (!range) {
-            return undefined;
+    provideHover(document: vscode.TextDocument, position: vscode.Position): vscode.Hover | undefined {
+        const word = wordAt(document, position);
+        if (!word) { return; }
+        const {token, symbol} = word;
+        const doc = new vscode.MarkdownString();
+        if (symbol) {
+            const fields = symbol.kind === 'record' ?
+                '\nDebut\n' + symbol.children.map(s => '    ' + describe(s) + ';').join('\n') + '\nFin;' : '';
+            doc.appendCodeblock(describe(symbol) + fields, 'algo');
+            if (symbol.owner) { doc.appendText('\n\n' + describe(symbol.owner)); }
+            if (symbol.comment) { doc.appendText('\n\n' + symbol.comment); }
+        } else {
+            const help = keywordDoc(token.text);
+            if (!help) { return; }
+            const signature = SIGNATURES[token.text.toLowerCase()]?.[0];
+            if (signature) { doc.appendCodeblock(signature, 'algo'); }
+            doc.appendMarkdown(help);
         }
-        const word = document.getText(range);
-        const lower = word.toLowerCase();
+        return new vscode.Hover(doc, new vscode.Range(document.positionAt(token.start), document.positionAt(token.end)));
+    }
+}
 
-        if (KEYWORD_DOCS[lower]) {
-            return new vscode.Hover(new vscode.MarkdownString(`**${word}**\n\n${KEYWORD_DOCS[lower]}`), range);
-        }
+export class AlgoSignatureProvider implements vscode.SignatureHelpProvider {
+    provideSignatureHelp(document: vscode.TextDocument, position: vscode.Position): vscode.SignatureHelp | undefined {
+        const model = modelFor(document);
+        const offset = document.offsetAt(position);
+        if (model.excludedAt(offset)) { return; }
+        const call = model.callAt(offset);
+        if (!call) { return; }
+        const fn = model.routines.get(call.name);
+        const key = call.name.toLowerCase();
+        const labels = fn ? [describe(fn)] : SIGNATURES[key];
+        if (!Array.isArray(labels)) { return; }
+        const first = model.visible(offset).get(call.first);
+        const help = new vscode.SignatureHelp();
+        help.signatures = labels.map(label => {
+            const info = new vscode.SignatureInformation(label, fn?.comment || keywordDoc(call.name));
+            const params = label.slice(label.indexOf('(') + 1, label.lastIndexOf(')'));
+            info.parameters = params ? params.split(', ').map(p => new vscode.ParameterInformation(p)) : [];
+            return info;
+        });
+        const alternative = (['lire','ecrire'].includes(key) && isFile(first)) ||
+            (['min','max'].includes(key) && first?.dimensions && call.index === 0);
+        help.activeSignature = labels.length > 1 && alternative ? 1 : 0;
+        help.activeParameter = Math.max(0, Math.min(call.index, help.signatures[help.activeSignature].parameters.length - 1));
+        return help;
+    }
+}
 
-        const parsed = parseAlgoDocument(document.getText());
-        const fnInfo = parsed.functions.get(word);
-        if (fnInfo) {
-            return new vscode.Hover(new vscode.MarkdownString(`\`\`\`algo\n${fnInfo.signature}\n\`\`\``), range);
-        }
+export class AlgoNavigation implements vscode.DefinitionProvider, vscode.ReferenceProvider, vscode.DocumentSymbolProvider {
+    private location(doc: vscode.TextDocument, t: {start: number; end: number}) {
+        return new vscode.Location(doc.uri, new vscode.Range(doc.positionAt(t.start), doc.positionAt(t.end)));
+    }
 
-        const varType = parsed.variables.get(word);
-        if (varType) {
-            return new vscode.Hover(new vscode.MarkdownString(`\`\`\`algo\n${word} : ${varType}\n\`\`\``), range);
-        }
+    provideDefinition(doc: vscode.TextDocument, pos: vscode.Position) {
+        const symbol = wordAt(doc, pos)?.symbol;
+        return symbol ? this.location(doc, symbol) : undefined;
+    }
 
-        const fields = parsed.recordTypes.get(lower);
-        if (fields) {
-            const preview = fields.map((f) => `    ${f.name} : ${f.type};`).join('\n');
-            return new vscode.Hover(
-                new vscode.MarkdownString(`\`\`\`algo\nType ${word} = Enregistrement\n${preview}\nFin;\n\`\`\``),
-                range
-            );
-        }
+    provideReferences(doc: vscode.TextDocument, pos: vscode.Position, context: vscode.ReferenceContext) {
+        const word = wordAt(doc, pos);
+        if (!word?.symbol) { return []; }
+        const {model, symbol} = word;
+        const locations: vscode.Location[] = [];
+        model.tokens.forEach((t, i) => {
+            if (t.text === symbol.text && (context.includeDeclaration || t.start !== symbol.start) &&
+                model.symbolAt(i) === symbol) {
+                locations.push(this.location(doc, t));
+            }
+        });
+        return locations;
+    }
 
-        return undefined;
+    provideDocumentSymbols(doc: vscode.TextDocument): vscode.DocumentSymbol[] {
+        const K = vscode.SymbolKind;
+        const symbol = (s: SymbolInfo): vscode.DocumentSymbol => {
+            const kind = {field: K.Field, record: K.Struct, function: K.Function, procedure: K.Method,
+                constant: K.Constant, parameter: K.Variable, variable: K.Variable}[s.kind];
+            const selection = this.location(doc, s).range;
+            const range = new vscode.Range(selection.start, doc.positionAt(s.until));
+            const item = new vscode.DocumentSymbol(s.text, describe(s), kind, range, selection);
+            item.children = s.children.map(symbol);
+            return item;
+        };
+        return modelFor(doc).roots.map(symbol);
     }
 }

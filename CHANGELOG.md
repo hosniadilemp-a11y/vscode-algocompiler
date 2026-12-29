@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0] - 2026-12-29
+
+- Les variables non initialisées prennent des valeurs simulées aléatoires selon leur type. L’inspecteur et le débogueur indiquent leur état. Le réglage `initializationSeed` permet de reproduire un TP.
+- La division `/` donne un réel. Utilisez `Div` pour obtenir le quotient entier. Les affectations de tableaux et d’enregistrements copient les valeurs tout en conservant les cibles des pointeurs.
+- Le compilateur signale notamment les noms inconnus, doublons, écritures dans une constante, erreurs d’indice, d’argument et de retour. Les erreurs d’exécution indiquent la ligne du programme Algo.
+- IntelliSense suit les portées, les champs imbriqués, les types et les modes de fichier. Aide aux paramètres, survol, définitions, références, plan du document, modèles de déclaration et corrections rapides.
+- Trois exemples du cours ont été corrigés. Le budget d’exécution reste actif sans fichier de trace.
+
 ## [1.5.0] - 2026-12-29
 
 - Ouvrez un fichier avec `f := Ouvrir("notes.bin", Lecture);`. Les variantes avec `=` et `<-` sont aussi acceptées. Les suggestions et le modèle `fichier` suivent cette syntaxe.

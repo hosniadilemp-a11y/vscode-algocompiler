@@ -1,5 +1,8 @@
 import ply.yacc as yacc
 from compiler.lexer import tokens
+from compiler.semantics import BUILTINS, Checks, site
+
+checks = Checks()
 
 # Global registry for record (Enregistrement) type definitions
 # { 'TypeName': { 'field_name': 'FieldType', ... } }  (ordered dict preserves field order)
@@ -78,8 +81,22 @@ def pop_scope():
 def get_current_scope():
     return symbol_table[scope_stack[-1]]
 
-def add_variable(name, type_name):
+def add_variable(p, name, type_name):
+    checks.declare(p, 2 if p.slice[1].type == "VAR" else 1, name, get_current_scope())
     get_current_scope()[name] = type_name
+    if p.slice[0].type == "var_list" and not type_name.startswith(("FICHIER:", "POINTEUR", "^")):
+        checks.uninitialized.setdefault(scope_stack[-1], []).append(name)
+
+
+def mark_written(target):
+    """Clear the inspector flag for the first successful write to this variable."""
+    name = target.split("[", 1)[0]
+    if not name.isidentifier():
+        return ""
+    if is_local_scope() and name not in get_current_scope():
+        return f"; _algo_global_pending.discard({name!r})"
+    return f"; _algo_pending.discard({name!r})"
+
 
 def is_local_scope():
     return len(scope_stack) > 1
@@ -107,14 +124,11 @@ def get_default_value(type_name):
     if type_name.startswith("FICHIER:"):
         return f"_algo_files.handle({type_name[8:]!r})"
     t = type_name.lower()
-    if t == 'entier': return '0'
-    if t == 'reel': return '0.0'
-    if t == 'chaine': return '""'
-    if t == 'booleen': return 'False'
-    if t == 'caractere': return "''"
+    if t in ('entier', 'reel', 'booleen', 'caractere', 'chaine'):
+        return f"_algo_unset({t!r})"
     if t.startswith(('pointeur_', '^')): return 'None'
     if t.startswith('tableau_chaine_'):
-        return f"[None] * {int(t.split('_')[-1])}"
+        return f"_algo_unset_string({int(t.split('_')[-1])})"
 
     if t.startswith('matrice_'):
         parts = type_name.split('_')
@@ -123,8 +137,10 @@ def get_default_value(type_name):
             rows = int(parts[-2])
             cols = int(parts[-1])
             elem_type = '_'.join(parts[1:-2])
+            if elem_type.upper() == "CHAINE":
+                return f"[_algo_unset_string({cols}) for _ in _b_range({rows})]"
             elem_default = get_default_value(elem_type)
-            return f"[[{elem_default} for _ in range({cols})] for _ in range({rows})]"
+            return f"[[{elem_default} for _ in _b_range({cols})] for _ in _b_range({rows})]"
         except:
             pass
 
@@ -134,11 +150,11 @@ def get_default_value(type_name):
             size = int(parts[-1])
             elem_type = '_'.join(parts[1:-1])
             elem_default = get_default_value(elem_type)
-            return f"[{elem_default} for _ in range({size})]"
+            return f"[{elem_default} for _ in _b_range({size})]"
         except:
             return '[]'
 
-    # User-defined record type — emit empty dict initialiser
+    # Each record gets its own fields and nested arrays.
     if type_name in record_types:
         return _build_record_init(type_name)
     return '{}'
@@ -197,7 +213,7 @@ def check_type_compatibility(var_type, expr_type):
     # Allow array to pointer decay (e.g., ptr := t where t is an array)
     if v_type.startswith('pointeur_') and e_type.startswith('tableau_'):
         v_base = v_type.replace('pointeur_', '').replace('_type', '')
-        e_base = e_type.replace('tableau_', '').replace('_type', '')
+        e_base = _extract_array_element_type(expr_type).lower().replace('_type', '')
         if v_base == e_base:
             return True
 
@@ -279,6 +295,8 @@ class Pointer:
                 self.namespace[self.var_name] = value
             else:
                 globals()[self.var_name] = value
+        if "_algo_pending" in self.namespace:
+            self.namespace["_algo_pending"].discard(self.var_name)
     
     def _assign(self, other):
         # Mutates this pointer to point to what 'other' points to (used for Var parameters)
@@ -445,7 +463,47 @@ def p_program(p):
     code += "_b_abs = abs\n"
     code += "_b_min = min\n"
     code += "_b_max = max\n"
+    code += "_b_set = set\n"
     code += "_b_pow = pow\n\n"
+
+    # Draw at declaration time. Keep native values for arithmetic, files and export.
+    code += """from random import Random as _AlgoRandom
+_algo_rng = _AlgoRandom(globals().get('_algo_seed'))
+_algo_letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
+def _algo_unset(kind):
+    if kind == 'entier':
+        return _algo_rng.choice((-1, 1)) * _algo_rng.randint(1, 9999)
+    if kind == 'reel':
+        return _algo_rng.choice((-1, 1)) * _algo_rng.randint(1, 999999) / 100.0
+    if kind == 'booleen':
+        return _b_bool(_algo_rng.getrandbits(1))
+    return _algo_rng.choice(_algo_letters)
+
+def _algo_unset_string(size):
+    length = _algo_rng.randint(1, _b_min(8, size - 1)) if size > 1 else 0
+    return [_algo_rng.choice(_algo_letters) for _ in _b_range(length)] + ['#0'] + [None] * (size - length - 1)
+
+"""
+    code += f"_algo_global_pending = _algo_pending = _b_set({checks.uninitialized.get('global', [])!r})\n"
+    # Records and arrays have value semantics. Copy pointer handles, not their targets.
+    code += """def _algo_copy(value):
+    if _b_isinstance(value, dict):
+        return {k: _algo_copy(v) for k, v in value.items()}
+    if _b_isinstance(value, _b_list):
+        return [_algo_copy(v) for v in value]
+    return value._clone() if hasattr(value, '_clone') else value
+
+"""
+
+    code += """def _algo_index(i):
+    if _b_type(i) is not _b_int:
+        raise TypeError("Un indice doit être un entier.")
+    if i < 0:
+        raise IndexError("Indice négatif")
+    return i
+
+"""
 
     # 1. _algo_read - no deps
     code += "_algo_input_buffer = []\n"
@@ -544,6 +602,7 @@ def p_program(p):
     code += "            target_list[idx] = '#0'\n"
     code += "        else:\n"
     code += "            target_list[idx] = _b_str(char_val)[0]\n"
+    code += "    else: raise IndexError('Indice hors limites')\n"
     code += "    return target_list\n\n"
 
     # 4c. _algo_get_char - get a character at 0-based index from a fixed string
@@ -554,10 +613,10 @@ def p_program(p):
     code += "        if 0 <= idx < _b_len(target_list):\n"
     code += "            c = target_list[idx]\n"
     code += "            return c if c is not None and c != '#0' else '#0'\n"
-    code += "        return ''\n"
+    code += "        raise IndexError('Indice hors limites')\n"
     code += "    s = _b_str(target_list)\n"
     code += "    idx = _b_int(index)\n"
-    code += "    return s[idx] if 0 <= idx < _b_len(s) else ''\n\n"
+    code += "    return s[idx]\n\n"
 
     # 5. _algo_concat - depends on _algo_to_string; stops at #0
     code += "def _algo_concat(*args):\n"
@@ -623,17 +682,17 @@ def p_program(p):
     code += "            _algo_assign_fixed_string(current_val, input_val)\n"
     code += "            return current_val\n"
     code += "        return _b_str(input_val)\n"
-    code += "    if 'BOOLEEN' in t or _b_isinstance(current_val, _b_bool):\n"
+    code += "    if 'BOOLEEN' in t or (t == 'UNKNOWN' and _b_isinstance(current_val, _b_bool)):\n"
     code += "        s = _b_str(input_val).lower()\n"
     code += "        if s in ['vrai', 'true', '1']: return True\n"
     code += "        if s in ['faux', 'false', '0']: return False\n"
     code += "        raise ValueError(f\"Type mismatch: '{input_val}' n'est pas un Booleen valide.\")\n"
-    code += "    elif 'ENTIER' in t or _b_isinstance(current_val, _b_int):\n"
+    code += "    elif 'ENTIER' in t or (t == 'UNKNOWN' and _b_isinstance(current_val, _b_int)):\n"
     code += "        try: return _b_int(input_val)\n"
     code += "        except:\n"
     code += "            if input_val == '' or input_val is None: return 0\n"
     code += "            raise ValueError(f\"Type mismatch: '{input_val}' n'est pas un Entier valide.\")\n"
-    code += "    elif 'REEL' in t or _b_isinstance(current_val, _b_float):\n"
+    code += "    elif 'REEL' in t or (t == 'UNKNOWN' and _b_isinstance(current_val, _b_float)):\n"
     code += "        try: return _b_float(input_val)\n"
     code += "        except:\n"
     code += "            if input_val == '' or input_val is None: return 0.0\n"
@@ -753,7 +812,7 @@ def p_declarations_vars(p):
         # Inline Type declaration (individual keyword form)
         type_name = p[3]
         field_list = p[7] if len(p) == 10 else p[6]
-        _register_type(type_name, field_list)
+        _register_type(p, type_name, field_list, 3)
         p[0] = p[1]  # no runtime code added
     else:
         p[0] = f"{p[1]}\n{p[2]}"  # sub_program
@@ -765,8 +824,15 @@ def p_declarations_vars(p):
 #   Type Bar = Enregistrement Debut ... Fin;
 # -----------------------------------------------------------------------
 
-def _register_type(type_name, field_list):
+def _register_type(p, type_name, field_list, index):
     """Register a record type definition and return None (no runtime code needed)."""
+    checks.declare(p, index, type_name, record_types)
+    for name, kind in field_list.items():
+        base = _extract_array_element_type(kind)
+        if base == type_name:
+            checks.error(site(p, index), "E3.cycle",
+                         f"Le champ « {name} » doit être un pointeur ^{type_name} pour référencer ce type.")
+            return
     record_types[type_name] = field_list
 
 def p_type_block_single(p):
@@ -774,7 +840,7 @@ def p_type_block_single(p):
                   | TYPE ID EQUALS ENREGISTREMENT field_list FIN SEMICOLON'''
     type_name = p[2]
     field_list = p[6] if len(p) == 9 else p[5]
-    _register_type(type_name, field_list)
+    _register_type(p, type_name, field_list, 2)
     p[0] = None  # no runtime code
 
 def p_type_block_multiple(p):
@@ -782,7 +848,7 @@ def p_type_block_multiple(p):
                   | type_block TYPE ID EQUALS ENREGISTREMENT field_list FIN SEMICOLON'''
     type_name = p[3]
     field_list = p[7] if len(p) == 10 else p[6]
-    _register_type(type_name, field_list)
+    _register_type(p, type_name, field_list, 3)
     p[0] = None
 
 def p_field_list_single(p):
@@ -792,12 +858,23 @@ def p_field_list_single(p):
 def p_field_list_multiple(p):
     '''field_list : field_list field_definition'''
     merged = dict(p[1])
+    for name in p[2].keys() & merged.keys():
+        checks.error(site(p, 2), "E3.doublon", f"Champ « {name} » déjà déclaré.")
     merged.update(p[2])
     p[0] = merged
 
+def p_dimension(p):
+    """dimension : NUMBER"""
+    if type(p[1]) is not int or p[1] < 1:
+        checks.error(site(p), "E3.dimension", "Une dimension doit être un entier strictement positif.")
+        p[0] = 1
+    else:
+        p[0] = p[1]
+
+
 def p_field_definition(p):
     '''field_definition : ID COLON type SEMICOLON
-                        | ID LBRACKET NUMBER RBRACKET COLON type SEMICOLON'''
+                        | ID LBRACKET dimension RBRACKET COLON type SEMICOLON'''
     if len(p) == 5:
         p[0] = {p[1]: p[3]}
     else:
@@ -808,21 +885,25 @@ def p_field_definition_multi(p):
     '''field_definition : ID COMMA field_definition'''
     name = p[1]
     fdict = p[3]
+    if name in fdict:
+        checks.error(site(p), "E3.doublon", f"Champ « {name} » déjà déclaré.")
     first_type = next(iter(fdict.values()))
     if first_type.startswith('TABLEAU_'):
-        base_type = first_type.split('_')[1]
+        base_type = _extract_array_element_type(first_type)
     else:
         base_type = first_type
     p[0] = {name: base_type, **fdict}
 
 def p_field_definition_array_multi(p):
-    '''field_definition : ID LBRACKET NUMBER RBRACKET COMMA field_definition'''
+    '''field_definition : ID LBRACKET dimension RBRACKET COMMA field_definition'''
     name = p[1]
     size = p[3]
     fdict = p[6]
+    if name in fdict:
+        checks.error(site(p), "E3.doublon", f"Champ « {name} » déjà déclaré.")
     first_type = next(iter(fdict.values()))
     if first_type.startswith('TABLEAU_'):
-        base_type = first_type.split('_')[1]
+        base_type = _extract_array_element_type(first_type)
     else:
         base_type = first_type
     p[0] = {name: f"TABLEAU_{base_type}_{size}", **fdict}
@@ -915,40 +996,33 @@ def p_var_list_multiple(p):
             "message": f"Variables de type Chaine doivent avoir une taille fixe (ex: {var_name}[10]: Chaine)",
             "type": "Semantic Error", "error_code": "E2.4"})
     
-    add_variable(var_name, type_name)
+    add_variable(p, var_name, type_name)
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     mem_alloc.allocate(alloc_name, type_name)
     
-    if type_name.startswith("FICHIER:"):
-        init_val = get_default_value(type_name)
-    elif type_name.upper().startswith('POINTEUR_') or type_name.upper() == 'POINTEUR' or type_name.startswith('^'):
-        ns = "locals()" if is_local_scope() else "globals()"
-        init_val = f"Pointer(\"{var_name}\", {ns})"
-    else:
-        init_val = get_default_value(type_name)
-        
+    init_val = "Pointer()" if type_name.startswith(("POINTEUR", "^")) else get_default_value(type_name)
     code = f"{get_indent()}{var_name} = {init_val}\n{prev_code}"
     p[0] = (code, type_name)
 
 def p_var_list_array_multiple(p):
-    '''var_list : ID LBRACKET NUMBER RBRACKET COMMA var_list'''
+    '''var_list : ID LBRACKET dimension RBRACKET COMMA var_list'''
     var_name = p[1]
     size = int(p[3])
     prev_code, type_name = p[6]
     
     # This handles both Chaine[N] and Type[N]
     if type_name.upper() in ('CHAINE', 'CHAINE_TYPE'):
-        add_variable(var_name, 'CHAINE')
+        add_variable(p, var_name, 'CHAINE')
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, 'CHAINE', count=size)
-        code = f"{get_indent()}{var_name} = ['\\0'] * {size}\n{prev_code}"
+        code = f"{get_indent()}{var_name} = _algo_unset_string({size})\n{prev_code}"
         p[0] = (code, type_name)
     else:
         arr_type = f"TABLEAU_{type_name}_{size}"
-        add_variable(var_name, arr_type)
+        add_variable(p, var_name, arr_type)
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, type_name, count=size)
-        code = f"{get_indent()}{var_name} = [None] * {size}\n{prev_code}"
+        code = f"{get_indent()}{var_name} = {get_default_value(arr_type)}\n{prev_code}"
         p[0] = (code, type_name)
 
 
@@ -956,7 +1030,7 @@ def p_var_list_tableau(p):
     '''var_list : ID COLON TABLEAU DE type'''
     var_name = p[1]
     arr_type = f"TABLEAU_{p[5]}"
-    add_variable(var_name, arr_type)
+    add_variable(p, var_name, arr_type)
     
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     mem_alloc.allocate(alloc_name, p[5], count=1) # Treat as pointer to array?
@@ -964,39 +1038,37 @@ def p_var_list_tableau(p):
     p[0] = (f"{get_indent()}{var_name} = []", p[5])
 
 def p_var_list_matrix_multiple(p):
-    '''var_list : ID LBRACKET NUMBER RBRACKET LBRACKET NUMBER RBRACKET COMMA var_list'''
+    '''var_list : ID LBRACKET dimension RBRACKET LBRACKET dimension RBRACKET COMMA var_list'''
     var_name = p[1]
     rows = int(p[3])
     cols = int(p[6])
     prev_code, type_name = p[9]
     
     mat_type = f"MATRICE_{type_name}_{rows}_{cols}"
-    add_variable(var_name, mat_type)
+    add_variable(p, var_name, mat_type)
     
     # Allocate memory for matrix (rows * cols)
     size = rows * cols
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     mem_alloc.allocate(alloc_name, type_name, count=size)
     
-    # Initialize with None
-    code = f"{get_indent()}{var_name} = [[None] * {cols} for _ in range({rows})]\n{prev_code}"
+    code = f"{get_indent()}{var_name} = {get_default_value(mat_type)}\n{prev_code}"
     
     p[0] = (code, type_name)
 
 def p_var_list_matrix(p):
-    '''var_list : ID LBRACKET NUMBER RBRACKET LBRACKET NUMBER RBRACKET COLON type'''
+    '''var_list : ID LBRACKET dimension RBRACKET LBRACKET dimension RBRACKET COLON type'''
     var_name = p[1]
     var_type = p[9]
     mat_type = f"MATRICE_{var_type}_{p[3]}_{p[6]}"
-    add_variable(var_name, mat_type)
+    add_variable(p, var_name, mat_type)
     
     # Allocate memory for matrix (rows * cols)
     size = int(p[3]) * int(p[6])
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     mem_alloc.allocate(alloc_name, var_type, count=size)
     
-    # Initialize with None
-    code = f"{get_indent()}{var_name} = [[None] * {p[6]} for _ in range({p[3]})]"
+    code = f"{get_indent()}{var_name} = {get_default_value(mat_type)}"
     
     p[0] = (code, var_type)
 
@@ -1008,7 +1080,7 @@ def p_var_list_record(p):
     var_type = p[3]
 
     if var_type in record_types:
-        add_variable(var_name, var_type)
+        add_variable(p, var_name, var_type)
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, var_type)
         init_expr = _build_record_init(var_type)
@@ -1020,48 +1092,45 @@ def p_var_list_record(p):
             error_msg = f"Variables de type Chaine doivent avoir une taille fixe (ex: {var_name}[10]: Chaine)"
             parser_errors.append({"line": p.lineno(1), "column": 0, "message": error_msg,
                                    "type": "Semantic Error", "error_code": "E2.4"})
-        add_variable(var_name, var_type)
+        add_variable(p, var_name, var_type)
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, var_type)
         if var_type.startswith("FICHIER:"):
             code = f"{get_indent()}{var_name} = {get_default_value(var_type)}"
         elif var_type.upper().startswith('POINTEUR_') or var_type.upper() == 'POINTEUR' or var_type.startswith('^'):
-            ns = "locals()" if is_local_scope() else "globals()"
-            code = f"{get_indent()}{var_name} = Pointer(\"{var_name}\", {ns}) # {var_type}"
+            code = f"{get_indent()}{var_name} = Pointer() # {var_type}"
         else:
             code = f"{get_indent()}{var_name} = {get_default_value(var_type)} # {var_type}"
         p[0] = (code, var_type)
 
 def p_var_list_record_array(p):
-    '''var_list : ID LBRACKET NUMBER RBRACKET COLON type'''
+    '''var_list : ID LBRACKET dimension RBRACKET COLON type'''
     var_name = p[1]
     var_type = p[6]
     size = int(p[3])
 
     if var_type in record_types:
-        add_variable(var_name, f"TABLEAU_{var_type}_{size}")
+        add_variable(p, var_name, f"TABLEAU_{var_type}_{size}")
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, var_type, count=size)
         init_expr = _build_record_init(var_type)
-        code = f"{get_indent()}{var_name} = [{init_expr} for _ in range({size})] # Tableau de {var_type}"
+        code = f"{get_indent()}{var_name} = [{init_expr} for _ in _b_range({size})] # Tableau de {var_type}"
         p[0] = (code, var_type)
     elif var_type.upper() in ('CHAINE', 'CHAINE_TYPE'):
-        add_variable(var_name, 'CHAINE')
+        add_variable(p, var_name, 'CHAINE')
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, var_type, count=size)
-        code = f"{get_indent()}{var_name} = [None] * {size}"
+        code = f"{get_indent()}{var_name} = _algo_unset_string({size})"
         p[0] = (code, var_type)
     else:
         final_type = f"TABLEAU_{var_type}_{size}"
-        add_variable(var_name, final_type)
+        add_variable(p, var_name, final_type)
         alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
         mem_alloc.allocate(alloc_name, var_type, count=size)
-        code = f"{get_indent()}{var_name} = [None] * {size}"
+        code = f"{get_indent()}{var_name} = {get_default_value(final_type)}"
         p[0] = (code, var_type)
 
 def p_const_list(p):
-    '''const_list : ID EQUALS value'''
-    p[0] = f"{p[1]} = {p[3]}"
     '''const_list : ID EQUALS value
                   | ID EQUALS value COMMA const_list'''
     var_name = p[1]
@@ -1069,7 +1138,7 @@ def p_const_list(p):
     val_code = val_tuple[0] if isinstance(val_tuple, tuple) else str(val_tuple)
     val_type = val_tuple[1] if isinstance(val_tuple, tuple) else 'UNKNOWN'
 
-    add_variable(var_name, val_type)
+    add_variable(p, var_name, val_type)
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     constants.add(alloc_name)
     mem_alloc.allocate(alloc_name, val_type)
@@ -1087,6 +1156,7 @@ def p_sub_program(p):
 def p_function_head(p):
     '''function_head : FONCTION ID LPAREN'''
     name = p[2]
+    checks.declare(p, 2, name, checks.signatures)
     push_scope(name)
     globals_modified_in_subprogram[name] = set()
     global current_subprogram_type
@@ -1096,6 +1166,7 @@ def p_function_head(p):
 def p_procedure_head(p):
     '''procedure_head : PROCEDURE ID LPAREN'''
     name = p[2]
+    checks.declare(p, 2, name, checks.signatures)
     push_scope(name)
     globals_modified_in_subprogram[name] = set()
     global current_subprogram_type
@@ -1114,7 +1185,7 @@ def p_function_definition(p):
     global current_subprogram_type
     current_subprogram_type = None
     global current_subprogram_var_params
-    
+
     clone_stmts = ""
     var_indices = set()
     for idx, (param_name, param_type) in enumerate(param_list):
@@ -1127,6 +1198,7 @@ def p_function_definition(p):
                 f"if _b_isinstance({param_name}, _b_list) else {param_name})\n"
             )
             
+    checks.procedure(p, name, param_list, var_indices, function_return_types.get(name), check_type_compatibility)
     subprogram_var_param_indices[name] = var_indices
     current_subprogram_var_params = set()
     
@@ -1145,7 +1217,7 @@ def p_procedure_definition(p):
     global current_subprogram_type
     current_subprogram_type = None
     global current_subprogram_var_params
-    
+
     clone_stmts = ""
     var_indices = set()
     for idx, (param_name, param_type) in enumerate(param_list):
@@ -1158,6 +1230,7 @@ def p_procedure_definition(p):
                 f"if _b_isinstance({param_name}, _b_list) else {param_name})\n"
             )
             
+    checks.procedure(p, name, param_list, var_indices, function_return_types.get(name), check_type_compatibility)
     subprogram_var_param_indices[name] = var_indices
     current_subprogram_var_params = set()
     
@@ -1194,14 +1267,14 @@ def p_parameter_declaration_simple(p):
              current_subprogram_var_params = set()
         current_subprogram_var_params.add(name)
         
-    add_variable(name, type_name)
+    add_variable(p, name, type_name)
     alloc_name = f"{scope_stack[-1]}.{name}"
     mem_alloc.allocate(alloc_name, type_name)
     p[0] = (name, (name, type_name))
 
 def p_parameter_declaration_array(p):
-    '''parameter_declaration : ID LBRACKET NUMBER RBRACKET COLON type
-                             | VAR ID LBRACKET NUMBER RBRACKET COLON type'''
+    '''parameter_declaration : ID LBRACKET dimension RBRACKET COLON type
+                             | VAR ID LBRACKET dimension RBRACKET COLON type'''
     if len(p) == 7:
         name = p[1]
         size = int(p[3])
@@ -1216,14 +1289,14 @@ def p_parameter_declaration_array(p):
         current_subprogram_var_params.add(name)
 
     type_name = 'CHAINE' if str(base_t).upper() in ('CHAINE', 'CHAINE_TYPE') else f"TABLEAU_{base_t}_{size}"
-    add_variable(name, type_name)
+    add_variable(p, name, type_name)
     alloc_name = f"{scope_stack[-1]}.{name}"
     mem_alloc.allocate(alloc_name, base_t, count=size)
     p[0] = (name, (name, type_name))
 
 def p_parameter_declaration_matrix(p):
-    '''parameter_declaration : ID LBRACKET NUMBER RBRACKET LBRACKET NUMBER RBRACKET COLON type
-                             | VAR ID LBRACKET NUMBER RBRACKET LBRACKET NUMBER RBRACKET COLON type'''
+    '''parameter_declaration : ID LBRACKET dimension RBRACKET LBRACKET dimension RBRACKET COLON type
+                             | VAR ID LBRACKET dimension RBRACKET LBRACKET dimension RBRACKET COLON type'''
     if len(p) == 10:
         name = p[1]
         rows = int(p[3])
@@ -1240,12 +1313,12 @@ def p_parameter_declaration_matrix(p):
         current_subprogram_var_params.add(name)
         
     mat_type = f"MATRICE_{type_name}_{rows}_{cols}"
-    add_variable(name, mat_type)
+    add_variable(p, name, mat_type)
     alloc_name = f"{scope_stack[-1]}.{name}"
     total_size = rows * cols
     mem_alloc.allocate(alloc_name, type_name, count=total_size)
     mem_alloc.vars_info[alloc_name]['type'] = f"MATRICE_{rows}x{cols}"
-    p[0] = (name, (name, type_name))
+    p[0] = (name, (name, mat_type))
 
 def p_sub_program_body_start(p):
     '''sub_program_body_start : '''
@@ -1259,7 +1332,8 @@ def p_sub_program_body_vars(p):
     vars_code = p[3]
     stats_code = p[5]
     decrease_indent()
-    p[0] = f"{vars_code}\n{stats_code}"
+    pending = checks.uninitialized.get(scope_stack[-1], [])
+    p[0] = f"    _algo_pending = _b_set({pending!r})\n{vars_code}\n{stats_code}"
 
 def p_sub_program_body_no_vars(p):
     '''sub_program_body : sub_program_body_start DEBUT statements FIN SEMICOLON'''
@@ -1280,6 +1354,7 @@ def p_statement_return(p):
             "error_code": "E5.1"
         })
     expr_code, expr_type = p[2]
+    checks.returns.setdefault(scope_stack[-1], []).append((site(p), expr_type))
     p[0] = f"{get_indent()}return {expr_code}"
 
 def p_statement_open(p):
@@ -1303,6 +1378,8 @@ def p_statement_open(p):
     if types[0].upper() not in ("CHAINE", "CHAINE_TYPE"):
         file_error(p, "Le nom du fichier doit être une chaîne.")
     if mode.lower() in ("lecture", "ecriture", "miseajour", "ajout"):
+        if checks.uses and checks.uses[-1][2] == mode:
+            checks.modes.add(checks.uses[-1][0])
         mode = repr(mode)
     elif types[1].upper() not in ("CHAINE", "CHAINE_TYPE"):
         file_error(p, "Mode attendu : Lecture, Ecriture, MiseAJour ou Ajout.")
@@ -1331,6 +1408,7 @@ def p_expression_call(p):
             args_exprs[1] = args_exprs[1].replace("_algo_taille(", "_algo_files.codec.fixed(")
         p[0] = (f"{args_exprs[0]}.{method}({', '.join(args_exprs[1:])})", result)
         return
+    checks.calls.append((site(p), scope_stack[-1], name, args_exprs, args_types))
     var_indices = subprogram_var_param_indices.get(name, set())
     
     transformed_args = []
@@ -1338,13 +1416,13 @@ def p_expression_call(p):
     post_exprs = []
     
     ns = "locals()" if is_local_scope() else "globals()"
-    import re
-    
+
     for idx, (arg_code, arg_type) in enumerate(zip(args_exprs, args_types)):
         if idx in var_indices and arg_code.endswith("._get()") and scalar_reference(arg_code[:-7], arg_type):
             # Forward the same reference when calling another procedure.
             transformed_args.append(arg_code[:-7])
-        elif idx in var_indices and re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', arg_code):
+            args_exprs[idx] = arg_code[:-7]
+        elif idx in var_indices and arg_code.isidentifier():
             ref_var = f"_ref_{arg_code}"
             pre_exprs.append(f"({ref_var} := [{arg_code}])")
             transformed_args.append(f"(Pointer('{arg_code}', {ns}, base_var={ref_var}) if not isinstance({arg_code}, Pointer) else {arg_code})")
@@ -1352,16 +1430,24 @@ def p_expression_call(p):
         else:
             transformed_args.append(arg_code)
             
-    call_code = f"{name}({', '.join(transformed_args)})"
     lower_name = name.lower()
-    if lower_name == 'abs':
+    target = BUILTINS[lower_name][0] if lower_name in BUILTINS and name not in subprogram_var_param_indices else name
+    call_code = f"{target}({', '.join(transformed_args)})"
+    if name in function_return_types:
+        ret_type = function_return_types[name]
+    elif lower_name == 'abs':
         ret_type = args_types[0] if args_types else 'ENTIER'
     elif lower_name == 'sqrt':
         ret_type = 'REEL'
     elif lower_name == 'puissance':
         ret_type = 'ENTIER' if (args_types and args_types[0] == 'ENTIER' and len(args_types) > 1 and args_types[1] == 'ENTIER') else 'REEL'
     elif lower_name in ('min', 'max'):
-        ret_type = args_types[0] if args_types else 'ENTIER'
+        if len(args_types) == 1:
+            ret_type = _extract_array_element_type(args_types[0])
+        elif any(t.upper() == "REEL" for t in args_types):
+            ret_type = 'REEL'
+        else:
+            ret_type = args_types[0] if args_types else 'UNKNOWN'
     elif lower_name == 'souschaine':
         ret_type = 'CHAINE'
     elif lower_name == 'longueur':
@@ -1391,8 +1477,8 @@ def p_argument_list_multiple(p):
 
 def p_type_file(p):
     '''type : ID DE type
-            | ID DE type LBRACKET NUMBER RBRACKET
-            | ID DE type LBRACKET NUMBER RBRACKET LBRACKET NUMBER RBRACKET'''
+            | ID DE type LBRACKET dimension RBRACKET
+            | ID DE type LBRACKET dimension RBRACKET LBRACKET dimension RBRACKET'''
     if p[1].lower() != 'fichier' or p[3].startswith("FICHIER:"):
         file_error(p, "Déclaration attendue : Fichier de Type.")
     element = p[3]
@@ -1419,7 +1505,9 @@ def p_type(p):
         elif val in record_types:
             p[0] = val
         else:
-            p[0] = val  # Unknown user type; may trigger semantic error elsewhere
+            if p.slice[1].type == "ID":
+                checks.types.append((site(p), val))
+            p[0] = val
     else:
         base_type = p[2]
         p[0] = f'POINTEUR_{base_type}'
@@ -1434,6 +1522,8 @@ def p_expression_field_access(p):
     field_name = p[3]
     # Determine the type of this field from the record_types registry
     field_type = 'UNKNOWN'
+    if p[2] == '.' and rec_type.startswith("POINTEUR_"):
+        checks.error(site(p, 2), "E3.acces", "Utilisez -> pour accéder au champ d’un pointeur.")
     if rec_type in record_types:
         field_type = record_types[rec_type].get(field_name, 'UNKNOWN')
         if field_type == 'UNKNOWN':
@@ -1450,6 +1540,8 @@ def p_expression_arrow_access(p):
     ptr_code, ptr_type = p[1]
     field_name = p[3]
     # Determine the record type that this pointer points to
+    if ptr_type in record_types:
+        checks.error(site(p, 2), "E3.acces", "Utilisez le point pour accéder au champ d’un enregistrement.")
     rec_type = ptr_type.replace('POINTEUR_', '', 1) if ptr_type.startswith('POINTEUR_') else 'UNKNOWN'
     field_type = 'UNKNOWN'
     if rec_type in record_types:
@@ -1474,6 +1566,8 @@ def p_statement_assign_field(p):
     field_name = p[3]
     val_code, val_type = p[5]
     field_type = 'UNKNOWN'
+    if p[2] == '.' and rec_type.startswith("POINTEUR_"):
+        checks.error(site(p, 2), "E3.acces", "Utilisez -> pour accéder au champ d’un pointeur.")
     if rec_type in record_types:
         field_type = record_types[rec_type].get(field_name, 'UNKNOWN')
         if field_type == 'UNKNOWN':
@@ -1494,7 +1588,8 @@ def p_statement_assign_field(p):
     if field_type.upper().startswith('TABLEAU_CHAINE_'):
         p[0] = f"{get_indent()}{rec_code}['{field_name}'] = _algo_assign_fixed_string({rec_code}['{field_name}'], {val_code})"
     else:
-        p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}{rec_code}['{field_name}'] = _tmp_val._clone() if hasattr(_tmp_val, '_clone') else _tmp_val"
+        p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}{rec_code}['{field_name}'] = _algo_copy(_tmp_val)"
+    p[0] += mark_written(rec_code)
 
 def p_statement_assign_arrow_field(p):
     '''statement : expression ARROW ID ASSIGN expression SEMICOLON'''
@@ -1502,6 +1597,8 @@ def p_statement_assign_arrow_field(p):
     field_name = p[3]
     val_code, val_type = p[5]
     # ptr->field := val  is  ptr._get()['field'] = val
+    if ptr_type in record_types:
+        checks.error(site(p, 2), "E3.acces", "Utilisez le point pour accéder au champ d’un enregistrement.")
     rec_type = ptr_type.replace('POINTEUR_', '', 1) if ptr_type.startswith('POINTEUR_') else 'UNKNOWN'
     field_type = 'UNKNOWN'
     if rec_type in record_types:
@@ -1524,7 +1621,7 @@ def p_statement_assign_arrow_field(p):
     if field_type.upper().startswith('TABLEAU_CHAINE_'):
         p[0] = f"{get_indent()}({ptr_code})._get()['{field_name}'] = _algo_assign_fixed_string(({ptr_code})._get()['{field_name}'], {val_code})"
     else:
-        p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}({ptr_code})._get()['{field_name}'] = _tmp_val._clone() if hasattr(_tmp_val, '_clone') else _tmp_val"
+        p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}({ptr_code})._get()['{field_name}'] = _algo_copy(_tmp_val)"
 
 def p_statements(p):
     '''statements : statements statement
@@ -1545,6 +1642,14 @@ def p_statements(p):
 def p_statement_expression(p):
     '''statement : expression SEMICOLON'''
     expr_code, expr_type = p[1]
+    # A standalone comparison discards its result and usually hides a typo.
+    import re
+    statement = p.lexer.lexdata[p.lexpos(1):p.lexpos(2)]
+    match = re.match(r"[a-zA-Z_éÉ]\w*\s*(=)", statement)
+    if match:
+        line, column = site(p)
+        checks.error((line, column + match.start(1)), "E2.affectation",
+                     "Utilisez := pour affecter une valeur. Le signe = compare deux valeurs.")
     p[0] = f"{get_indent()}{expr_code}"
 
 def check_allocation_semantic(p, var_name, expr_code, is_array_access=False):
@@ -1608,6 +1713,7 @@ def check_allocation_semantic(p, var_name, expr_code, is_array_access=False):
 
 def p_statement_assign(p):
     '''statement : ID ASSIGN expression SEMICOLON'''
+    checks.use(p, scope_stack[-1], write=True)
     var_name = p[1]
     expr_code, expr_type = p[3]
     var_type, _ = find_variable(var_name)
@@ -1637,6 +1743,10 @@ def p_statement_assign(p):
     if is_var_param:
         val_expr = f"_b_int({expr_code})" if var_type.upper() == 'ENTIER' else f"{expr_code}"
         p[0] = f"{get_indent()}if hasattr({var_name}, '_set'):\n{get_indent()}    {var_name}._set({val_expr})\n{get_indent()}else:\n{get_indent()}    {var_name} = {val_expr}"
+    elif var_type.upper() == 'REEL' and expr_type.upper() == 'ENTIER':
+        p[0] = f"{get_indent()}{var_name} = _b_float({expr_code})"
+    elif var_type in record_types or var_type.startswith(('TABLEAU_', 'MATRICE_')):
+        p[0] = f"{get_indent()}{var_name} = _algo_copy({expr_code})"
     elif var_type.upper() == 'ENTIER':
         p[0] = f"{get_indent()}{var_name} = _b_int({expr_code})"
     else:
@@ -1673,8 +1783,7 @@ def p_statement_assign(p):
          else:
              # Regular assignment: evaluate expression and mutate the existing pointer object via _assign
              p[0] = f"{get_indent()}_tmp_{var_name} = {expr_code}\n{get_indent()}{var_name}._assign(Pointer(\"{var_name}_ptr_src\", {ns}, index=0, base_var=_tmp_{var_name}) if isinstance(_tmp_{var_name}, list) and not hasattr(_tmp_{var_name}, '_get_target_container') else _tmp_{var_name})"
-
-
+    p[0] += mark_written(var_name)
 
 def p_statement_assign_pointer_deref(p):
     '''statement : expression CARET ASSIGN expression SEMICOLON'''
@@ -1706,6 +1815,22 @@ def p_statement_io_write(p):
     else:
         p[0] = f"{get_indent()}_algo_ecrire({', '.join(x for x, _ in args)})"
 
+def index_code(p, i):
+    code, kind = p[i]
+    if kind.upper() not in ("ENTIER", "ENTIER_TYPE", "UNKNOWN"):
+        checks.error(site(p, i), "E3.indice", "Un indice doit être un entier.")
+    if code.startswith("-(") and code.endswith(")") and code[2:-1].isdigit() and int(code[2:-1]) > 0:
+        checks.error(site(p, i), "E3.indice", "Les indices commencent à zéro.")
+    return f"_algo_index({code})"
+
+
+def check_element(p, idx, expected, actual):
+    if not check_type_compatibility(expected, actual):
+        from compiler.debugger import format_declared_type
+        checks.error(site(p, idx), "E3.element",
+                     f"Élément de type {format_declared_type(expected)} attendu, reçu en {format_declared_type(actual)}.")
+
+
 def p_id_list(p):
     '''id_list : id_or_array_access
                | id_or_array_access COMMA id_list'''
@@ -1720,6 +1845,7 @@ def p_id_or_array_access(p):
                           | id_or_array_access LBRACKET expression RBRACKET
                           | id_or_array_access CARET'''
     if len(p) == 2:
+        checks.use(p, scope_stack[-1], write=True)
         var_name = p[1]
         var_type, _ = find_variable(var_name)
         p[0] = (var_name, var_type)
@@ -1737,7 +1863,7 @@ def p_id_or_array_access(p):
         p[0] = (f"{base_code}['{field_name}']", field_type)
     elif p[2] == '[':
         base_code, base_type = p[1]
-        idx_code = p[3][0]
+        idx_code = index_code(p, 3)
         elem_type = 'UNKNOWN'
         if base_type.startswith('MATRICE_'):
             parts = base_type.split('_')
@@ -1756,7 +1882,7 @@ def p_id_or_array_access(p):
         if base_code.endswith('._DEREF'):
             base_code = f"({base_code[:-7]})._get()"
             
-        p[0] = (f"{base_code}[int({idx_code})]", elem_type)
+        p[0] = (f"{base_code}[{idx_code}]", elem_type)
     else: # CARET
         base_code, base_type = p[1]
         # Resolve the type being pointed to
@@ -1811,7 +1937,7 @@ def p_statement_io_read(p):
                 assign = f"{py_code}[:] = _algo_value"
             else:
                 assign = f"{py_code} = _algo_value"
-            code_blocks.append(f"{indent}with {handle}.read({t!r}) as _algo_value:\n{indent}    {assign}")
+            code_blocks.append(f"{indent}with {handle}.read({t!r}) as _algo_value:\n{indent}    {assign}" + mark_written(py_code))
             continue
         type_str = f"'{var_type}'"
         
@@ -1820,7 +1946,7 @@ def p_statement_io_read(p):
             block = f"{indent}{target}._set(_algo_read_typed({target}._get(), _algo_read(), {type_str}))"
         else:
             block = f"{indent}{py_code} = _algo_read_typed({py_code}, _algo_read(), {type_str})"
-        code_blocks.append(block)
+        code_blocks.append(block + mark_written(py_code))
         
     p[0] = "\n".join(code_blocks)
 
@@ -1873,6 +1999,7 @@ def p_statement_for(p):
                  | POUR ID ASSIGN expression ID expression FAIRE indent_inc statements indent_dec FIN_POUR
                  | POUR ID ASSIGN expression ID expression FAIRE indent_inc statements indent_dec FIN POUR SEMICOLON
                  | POUR ID ASSIGN expression ID expression FAIRE indent_inc statements indent_dec FIN_POUR SEMICOLON'''
+    checks.use(p, scope_stack[-1], 2, write=True)
     if p[5].lower() != 'a':
         from compiler.lexer import find_column
         parser_errors.append({
@@ -1884,7 +2011,10 @@ def p_statement_for(p):
         })
     start_expr = p[4][0]
     end_expr = p[6][0]
-    p[0] = f"{get_indent()}for {p[2]} in range(int({start_expr}), int({end_expr}) + 1):\n{p[9]}"
+    if is_local_scope() and p[2] not in get_current_scope():
+        globals_modified_in_subprogram[scope_stack[-1]].add(p[2])
+    flag = mark_written(p[2])[2:]
+    p[0] = f"{get_indent()}for {p[2]} in _b_range(_b_int({start_expr}), _b_int({end_expr}) + 1):\n{get_indent()}    {flag}\n{p[9]}"
 
 def p_condition(p):
     '''condition : expression'''
@@ -1952,19 +2082,14 @@ def p_expression_binop(p):
         return
 
     if op.lower() in ['+', '-', '*', '/', 'mod', 'div']:
-        # Normalize declared numeric types for transfers without changing
-        # how existing programs choose real versus integer division.
-        if op != '/':
-            type1, type2 = type1.upper(), type2.upper()
-        if type1 in ['ENTIER', 'REEL'] and type2 in ['ENTIER', 'REEL']:
-            if type1 == 'REEL' or type2 == 'REEL':
-                res_type = 'REEL'
-            else:
-                res_type = 'ENTIER'
-                if op == '/':
-                    op = '//'
-        # NOTE: String concatenation via + is NOT allowed.
-        # Use Concat(s1, s2) function instead.
+        left, right = type1.upper(), type2.upper()
+        if left in ('ENTIER', 'REEL') and right in ('ENTIER', 'REEL'):
+            if op.lower() in ('mod', 'div') and 'REEL' in (left, right):
+                checks.error(site(p, 2), "E3.entiers", f"« {op} » attend deux entiers.")
+            res_type = 'REEL' if op == '/' or 'REEL' in (left, right) else 'ENTIER'
+        elif 'UNKNOWN' not in (left, right) and not (op == '+' and any(
+                'CHAINE' in t or 'CARACTERE' in t for t in (left, right))):
+            checks.error(site(p, 2), "E3.calcul", f"Opération « {op} » impossible pour ces types.")
     elif op.lower() in ['=', '<>', '<', '<=', '>', '>=', 'et', 'ou', 'non']:
         res_type = 'BOOLEEN'
 
@@ -1975,7 +2100,6 @@ def p_expression_binop(p):
     if op_lower == 'ou': op = 'or'
     if op_lower == 'mod': op = '%'
     if op_lower == 'div': op = '//'
-    if op_lower == '/' and res_type == 'ENTIER': op = '//'
     
     if op == '+' and ('CHAINE' in str(type1).upper() or 'CHAINE' in str(type2).upper() or 'CARACTERE' in str(type1).upper() or 'CARACTERE' in str(type2).upper()):
         p[0] = (f"_algo_concat({code1}, {code2})", 'CHAINE')
@@ -2013,6 +2137,7 @@ def scalar_reference(name, data_type):
 
 def p_expression_id(p):
     '''expression : ID'''
+    checks.use(p, scope_stack[-1])
     var_name = p[1]
     var_type, _ = find_variable(var_name)
     # Read the value of a scalar Var parameter, keeping the reference for writes.
@@ -2039,6 +2164,7 @@ def p_expression_nil(p):
 
 def p_expression_address(p):
     '''expression : AMPERSAND ID'''
+    checks.use(p, scope_stack[-1], 2, write=True)
     var_name = p[2]
     var_type, _ = find_variable(var_name)
     ns = "locals()" if is_local_scope() else "globals()"
@@ -2047,8 +2173,9 @@ def p_expression_address(p):
 
 def p_expression_address_array(p):
     '''expression : AMPERSAND ID LBRACKET expression RBRACKET'''
+    checks.use(p, scope_stack[-1], 2, write=True)
     var_name = p[2]
-    idx_code = p[4][0]
+    idx_code = index_code(p, 4)
     var_type, _ = find_variable(var_name)
     elem_type = 'UNKNOWN'
     if var_type.upper().startswith('POINTEUR_'):
@@ -2060,23 +2187,24 @@ def p_expression_address_array(p):
     ns = "locals()" if is_local_scope() else "globals()"
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     if var_type.upper().startswith('POINTEUR_'):
-        p[0] = (f"({var_name} + int({idx_code}) if _b_isinstance({var_name}, Pointer) else Pointer(\"{var_name}\", {ns}, index=int({idx_code}), base_var={var_name}, alloc_name=\"{alloc_name}\"))", f"POINTEUR_{elem_type}")
+        p[0] = (f"({var_name} + {idx_code} if _b_isinstance({var_name}, Pointer) else Pointer(\"{var_name}\", {ns}, index={idx_code}, base_var={var_name}, alloc_name=\"{alloc_name}\"))", f"POINTEUR_{elem_type}")
     else:
-        p[0] = (f"Pointer(\"{var_name}\", {ns}, index=int({idx_code}), base_var={var_name}, alloc_name=\"{alloc_name}\")", f"POINTEUR_{elem_type}")
+        p[0] = (f"Pointer(\"{var_name}\", {ns}, index={idx_code}, base_var={var_name}, alloc_name=\"{alloc_name}\")", f"POINTEUR_{elem_type}")
 
 def p_expression_address_matrix(p):
     '''expression : AMPERSAND ID LBRACKET expression RBRACKET LBRACKET expression RBRACKET'''
+    checks.use(p, scope_stack[-1], 2, write=True)
     var_name = p[2]
-    idx1 = p[4][0]
-    idx2 = p[7][0]
+    idx1 = index_code(p, 4)
+    idx2 = index_code(p, 7)
     var_type, _ = find_variable(var_name)
     elem_type = 'UNKNOWN'
     if var_type.startswith('MATRICE_'):
-        elem_type = var_type.replace('MATRICE_', '')
+        elem_type = '_'.join(var_type.split('_')[1:-2])
     ns = "locals()" if is_local_scope() else "globals()"
     alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
     # To point to mat[i][j], the base_var is the specific row, index is j
-    p[0] = (f"Pointer(\"{var_name}_row_\" + str({idx1}), {ns}, index=int({idx2}), base_var={var_name}[int({idx1})], alloc_name=\"{alloc_name}\")", f"POINTEUR_{elem_type}")
+    p[0] = (f"Pointer(\"{var_name}_row_\" + str({idx1}), {ns}, index={idx2}, base_var={var_name}[{idx1}], alloc_name=\"{alloc_name}\")", f"POINTEUR_{elem_type}")
 
 def p_expression_dereference(p):
     '''expression : expression CARET'''
@@ -2123,6 +2251,8 @@ def p_expression_taille(p):
     '''expression : TAILLE LPAREN type RPAREN'''
     name = p[3]
     t, _ = find_variable(name)
+    if t != "UNKNOWN" and checks.types and checks.types[-1][0] == site(p, 3):
+        checks.types.pop()  # Taille also accepts a declared variable.
     if t.startswith("FICHIER:"):
         p[0] = (f"{name}.length()", "ENTIER")
     elif t != "UNKNOWN":
@@ -2174,51 +2304,55 @@ def p_value(p):
 def p_expression_array_access(p):
     '''expression : expression LBRACKET expression RBRACKET'''
     base_code, base_type = p[1]
-    idx_code = p[3][0]
+    idx_code = index_code(p, 3)
     elem_type = 'UNKNOWN'
     if base_type.startswith('TABLEAU_'):
         elem_type = _extract_array_element_type(base_type)
-        p[0] = (f"{base_code}[int({idx_code})]", elem_type)
+        p[0] = (f"{base_code}[{idx_code}]", elem_type)
     elif base_type.upper().startswith('MATRICE_CHAINE'):
         elem_type = 'CHAINE'
-        p[0] = (f"{base_code}[int({idx_code})]", elem_type)
+        p[0] = (f"{base_code}[{idx_code}]", elem_type)
     elif base_type == 'CHAINE':
         elem_type = 'CARACTERE_TYPE'
-        p[0] = (f"_algo_get_char({base_code}, int({idx_code}))", elem_type)
+        p[0] = (f"_algo_get_char({base_code}, {idx_code})", elem_type)
     elif base_type.upper().startswith('POINTEUR_'):
         elem_type = base_type[9:]
-        p[0] = (f"{base_code}[int({idx_code})]", elem_type)
+        p[0] = (f"{base_code}[{idx_code}]", elem_type)
     else:
         # Fallback for unknown types or pointers used as arrays (decay)
-        p[0] = (f"{base_code}[int({idx_code})]", elem_type)
+        p[0] = (f"{base_code}[{idx_code}]", elem_type)
 
 def p_expression_matrix_access(p):
     '''expression : expression LBRACKET expression RBRACKET LBRACKET expression RBRACKET'''
     base_code, mat_type = p[1]
-    idx1 = p[3][0]
-    idx2 = p[6][0]
+    idx1 = index_code(p, 3)
+    idx2 = index_code(p, 6)
     elem_type = 'UNKNOWN'
     if mat_type.upper().startswith('MATRICE_CHAINE'):
         elem_type = 'CARACTERE_TYPE'
-        p[0] = (f"_algo_get_char({base_code}[int({idx1})], int({idx2}))", elem_type)
+        p[0] = (f"_algo_get_char({base_code}[{idx1}], {idx2})", elem_type)
     elif mat_type.startswith('MATRICE_'):
         parts = mat_type.split('_')
         if len(parts) >= 4:
             elem_type = '_'.join(parts[1:-2])
         else:
             elem_type = mat_type.replace('MATRICE_', '')
-        p[0] = (f"{base_code}[int({idx1})][int({idx2})]", elem_type)
+        p[0] = (f"{base_code}[{idx1}][{idx2}]", elem_type)
     else:
-        p[0] = (f"{base_code}[int({idx1})][int({idx2})]", elem_type)
+        p[0] = (f"{base_code}[{idx1}][{idx2}]", elem_type)
 
 def p_statement_assign_array(p):
     '''statement : expression LBRACKET expression RBRACKET ASSIGN expression SEMICOLON'''
     base_code, var_type = p[1]
-    idx_code = p[3][0]
+    idx_code = index_code(p, 3)
     val_code = p[6][0]
     val_type = p[6][1]
     
-    # For semantic checks, we might still need a variable name if it's a simple variable
+    if var_type.startswith('TABLEAU_'):
+        check_element(p, 6, _extract_array_element_type(var_type), val_type)
+    elif var_type.upper() == 'CHAINE' and val_type != 'CHAINE':
+        check_element(p, 6, 'CARACTERE', val_type)
+    # Allocation checks also apply to dynamic arrays.
     var_name = base_code if base_code.isidentifier() else "expression"
     
     check_allocation_semantic(p, var_name, val_code, is_array_access=True)
@@ -2241,22 +2375,26 @@ def p_statement_assign_array(p):
                 "type": "Semantic Error",
                 "error_code": "E3.3"
             })
-        p[0] = f"{get_indent()}{base_code} = _algo_set_char({base_code}, int({idx_code}), {val_code})"
+        p[0] = f"{get_indent()}{base_code} = _algo_set_char({base_code}, {idx_code}, {val_code})"
     elif var_type.upper().startswith('MATRICE_CHAINE'):
-        p[0] = f"{get_indent()}_algo_assign_fixed_string({base_code}[int({idx_code})], {val_code})"
+        p[0] = f"{get_indent()}_algo_assign_fixed_string({base_code}[{idx_code}], {val_code})"
     elif 'POINTEUR_POINTEUR_CARACTERE' in var_type.upper() or 'POINTEUR_POINTEUR_CARACTERE_TYPE' in var_type.upper():
         if val_type in ('CHAINE', 'CHAINE_TYPE'):
-            p[0] = f"{get_indent()}_algo_assign_fixed_string({base_code}[int({idx_code})], {val_code})"
+            p[0] = f"{get_indent()}_algo_assign_fixed_string({base_code}[{idx_code}], {val_code})"
         else:
-            p[0] = f"{get_indent()}{base_code}[int({idx_code})] = ({val_code})._clone() if hasattr({val_code}, '_clone') else {val_code}"
+            p[0] = f"{get_indent()}{base_code}[{idx_code}] = ({val_code})._clone() if hasattr({val_code}, '_clone') else {val_code}"
     else:
-        p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}{base_code}[int({idx_code})] = _tmp_val._clone() if hasattr(_tmp_val, '_clone') else _tmp_val"
+        p[0] = f"{get_indent()}_tmp_val = {val_code}\n{get_indent()}{base_code}[{idx_code}] = _algo_copy(_tmp_val)"
+    p[0] += mark_written(base_code)
 
 def p_statement_assign_matrix(p):
     '''statement : expression LBRACKET expression RBRACKET LBRACKET expression RBRACKET ASSIGN expression SEMICOLON'''
     base_code, mat_type = p[1]
-    idx1, idx2, val = p[3][0], p[6][0], p[9][0]
+    idx1, idx2, val = index_code(p, 3), index_code(p, 6), p[9][0]
     val_type = p[9][1]
+    if mat_type.startswith("MATRICE_"):
+        element = "_".join(mat_type.split("_")[1:-2])
+        check_element(p, 9, "CARACTERE" if element.upper() == "CHAINE" else element, val_type)
     mat_type = mat_type.upper()
     if mat_type.startswith('MATRICE_CHAINE'):
         if val_type in ('CHAINE', 'CHAINE_TYPE'):
@@ -2269,7 +2407,7 @@ def p_statement_assign_matrix(p):
             })
             p[0] = f"{get_indent()}pass"
         else:
-            p[0] = f"{get_indent()}_algo_set_char({base_code}[int({idx1})], int({idx2}), {val})"
+            p[0] = f"{get_indent()}_algo_set_char({base_code}[{idx1}], {idx2}, {val})"
 
     elif 'POINTEUR_POINTEUR_CARACTERE' in mat_type:
         if val_type in ('CHAINE', 'CHAINE_TYPE'):
@@ -2282,9 +2420,10 @@ def p_statement_assign_matrix(p):
             })
             p[0] = f"{get_indent()}pass"
         else:
-            p[0] = f"{get_indent()}_algo_set_char({base_code}[int({idx1})], int({idx2}), {val})"
+            p[0] = f"{get_indent()}_algo_set_char({base_code}[{idx1}], {idx2}, {val})"
     else:
-        p[0] = f"{get_indent()}_tmp_val = {val}\n{get_indent()}{base_code}[int({idx1})][int({idx2})] = _tmp_val._clone() if hasattr(_tmp_val, '_clone') else _tmp_val"
+        p[0] = f"{get_indent()}_tmp_val = {val}\n{get_indent()}{base_code}[{idx1}][{idx2}] = _algo_copy(_tmp_val)"
+    p[0] += mark_written(base_code)
 
 # Error tracking
 parser_errors = []
@@ -2367,7 +2506,9 @@ def compile_algo(code, *, debug_lines=False):
     from compiler.lexer import lexer, clear_lexer_errors, get_lexer_errors
     clear_lexer_errors()
     lexer.lineno = 1
-    
+    global checks
+    checks = Checks()
+
     try:
         # Check blanks before parsing so even a missing operator has a useful
         # diagnostic. Use the lexer to skip markers in strings and comments.
@@ -2386,9 +2527,11 @@ def compile_algo(code, *, debug_lines=False):
             if blanks:
                 return None, blanks
         parser.debug_lines = debug_lines
-        result = parser.parse(code, lexer=lexer, tracking=debug_lines)
+        result = parser.parse(code, lexer=lexer, tracking=True)
     except Exception as e:
         return None, [{"line": 0, "column": 0, "message": str(e), "type": "Critical Error"}]
     
     all_errors = get_lexer_errors() + parser_errors
+    if not all_errors:
+        all_errors = checks.finish(symbol_table, record_types, constants, check_type_compatibility)
     return result, all_errors

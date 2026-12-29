@@ -71,7 +71,7 @@ Debut
 Fin;
 
 Procedure Afficher_Rapport(promo[10] : Etudiant, n : Entier)
-Var i : Entier;
+Var i, j : Entier;
 Debut
     Ecrire("\n+------+----------------------+-------+-------+----------+\n");
     Ecrire("| ID   | NOM                  | NOTE  | RANG  | STATUS   |\n");
