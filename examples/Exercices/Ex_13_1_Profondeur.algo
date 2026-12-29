@@ -1,0 +1,27 @@
+// 13 · Arbres généraux — Exercice 1 · Déterminer la profondeur
+// Remontez du nœud 5 vers la racine 0 par les parents. Comptez les arêtes traversées.
+// La profondeur de la racine vaut zéro.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 2
+Algorithme Profondeur;
+Var
+    parent[7] : Entier;
+    s, profondeur : Entier;
+Debut
+    // La racine 0 a trois enfants. Le nœud 1 en a deux et le nœud 3 en a un.
+    parent[0] := -1;
+    parent[1] := 0;
+    parent[2] := 0;
+    parent[3] := 0;
+    parent[4] := 1;
+    parent[5] := 1;
+    parent[6] := 3;
+
+    s := 5;
+    profondeur := 0;
+    TantQue __1__ Faire
+        s := __2__;
+        profondeur := profondeur + 1;
+    FinTantQue;
+    Ecrire(profondeur);
+Fin.

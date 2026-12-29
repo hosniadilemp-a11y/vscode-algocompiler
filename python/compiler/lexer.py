@@ -5,7 +5,7 @@ tokens = (
     'ALGORITHME', 'VAR', 'CONST', 'DEBUT', 'FIN',
     'SI', 'ALORS', 'SINON', 'FSI',
     'POUR', 'FIN_POUR', 'TANT_QUE', 'FIN_TANT_QUE', 'FAIRE', 'REPETER', 'JUSQUA',
-    'ECRIRE', 'LIRE', 'RETOURNER', 'FONCTION', 'PROCEDURE',
+    'ECRIRE', 'LIRE', 'OUVRIR', 'RETOURNER', 'FONCTION', 'PROCEDURE',
     'ALLOUER', 'LIBERER', 'TAILLE',
     'TABLEAU', 'DE',
     'ENTIER_TYPE', 'REEL_TYPE', 'CHAINE_TYPE', 'BOOLEEN_TYPE', 'CARACTERE_TYPE',
@@ -77,6 +77,7 @@ reserved = {
     'ecrire': 'ECRIRE',
     'écrire': 'ECRIRE',
     'lire': 'LIRE',
+    'ouvrir': 'OUVRIR',
     'retourner': 'RETOURNER',
     'fonction': 'FONCTION',
     'procedure': 'PROCEDURE',
@@ -106,7 +107,8 @@ reserved = {
 }
 
 def t_ASSIGN(t):
-    r':=|<-'
+    r':=|<-|=(?=\s*(?i:ouvrir)\s*\()'
+    # The short assignment with '=' applies only to file opening.
     return t
 
 def t_CHAR_LITERAL(t):

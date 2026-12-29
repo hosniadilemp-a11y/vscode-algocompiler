@@ -1,0 +1,14 @@
+// 04 · Fonctions et procédures — Exercice 1 · Calculer une remise
+// Écrivez une fonction qui renvoie le prix après réduction. Le taux est un pourcentage entier.
+// Utilisez la fonction pour appliquer une remise de 15 % sur un prix de 200.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 170
+Fonction Net(prix : Entier, taux : Entier) : Entier;
+Debut
+    Retourner prix - __1__;
+Fin;
+
+Algorithme Remise;
+Debut
+    Ecrire(__2__);
+Fin.

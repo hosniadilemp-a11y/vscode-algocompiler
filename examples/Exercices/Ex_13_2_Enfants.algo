@@ -1,0 +1,26 @@
+// 13 · Arbres généraux — Exercice 2 · Lister les enfants directs
+// Affichez uniquement les enfants directs de la racine, dans l’ordre croissant des indices.
+// Essayez ensuite avec le nœud 1 pour obtenir 4 et 5.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 1 2 3
+Algorithme Enfants;
+Var
+    parent[7] : Entier;
+    i, s : Entier;
+Debut
+    // La racine 0 a trois enfants. Le nœud 1 en a deux et le nœud 3 en a un.
+    parent[0] := -1;
+    parent[1] := 0;
+    parent[2] := 0;
+    parent[3] := 0;
+    parent[4] := 1;
+    parent[5] := 1;
+    parent[6] := 3;
+
+    s := 0;
+    Pour i := 0 a 6 Faire
+        Si __1__ Alors
+            Ecrire(__2__);
+        Fsi
+    FinPour;
+Fin.

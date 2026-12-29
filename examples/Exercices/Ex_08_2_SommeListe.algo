@@ -1,0 +1,35 @@
+// 08 · Listes chaînées — Exercice 2 · Additionner une liste
+// Parcourez la liste sans perdre sa tête. Ajoutez la valeur de chaque cellule
+// et avancez jusqu’au pointeur nul.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 12
+Algorithme SommeListe;
+Type Cellule = Enregistrement
+Debut
+    valeur : Entier;
+    suiv : ^Cellule;
+Fin;
+Var
+    tete, p : ^Cellule;
+    i, somme : Entier;
+Debut
+    tete := NIL;
+    Pour i := 1 a 3 Faire
+        p := Allouer(Taille(Cellule));
+        p->valeur := 2 * i;
+        p->suiv := tete;
+        tete := p;
+    FinPour;
+    p := tete;
+    somme := 0;
+    TantQue p <> NIL Faire
+        somme := somme + __1__;
+        p := __2__;
+    FinTantQue;
+    Ecrire(somme);
+    TantQue tete <> NIL Faire
+        p := tete;
+        tete := tete->suiv;
+        Liberer(p);
+    FinTantQue;
+Fin.

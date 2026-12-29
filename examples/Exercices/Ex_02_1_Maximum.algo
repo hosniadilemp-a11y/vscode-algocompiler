@@ -1,0 +1,23 @@
+// 02 · Tableaux et matrices — Exercice 1 · Trouver le premier maximum
+// Affichez la plus grande valeur et son premier indice. Les indices commencent à zéro.
+// Si le maximum apparaît deux fois, conservez sa première position.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 9 1
+Algorithme PremierMaximum;
+Var
+    t[5] : Entier;
+    i, pos : Entier;
+Debut
+    t[0] := 3;
+    t[1] := 9;
+    t[2] := 2;
+    t[3] := 9;
+    t[4] := 5;
+    pos := 0;
+    Pour i := 1 a 4 Faire
+        Si t[i] __1__ t[pos] Alors
+            pos := __2__;
+        Fsi
+    FinPour;
+    Ecrire(t[pos], pos);
+Fin.

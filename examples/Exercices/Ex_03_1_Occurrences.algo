@@ -1,0 +1,18 @@
+// 03 · Chaînes de caractères — Exercice 1 · Compter une lettre
+// Comptez les occurrences de la lettre a minuscule. Arrêtez-vous au dernier caractère du mot.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 3
+Algorithme Occurrences;
+Var
+    mot[20] : Chaine;
+    i, nb : Entier;
+Debut
+    mot := "ananas";
+    nb := 0;
+    Pour i := 0 a __1__ Faire
+        Si mot[i] = __2__ Alors
+            nb := nb + 1;
+        Fsi
+    FinPour;
+    Ecrire(nb);
+Fin.

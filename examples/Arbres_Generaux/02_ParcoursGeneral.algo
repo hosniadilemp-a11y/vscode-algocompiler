@@ -1,0 +1,35 @@
+// Chapitre 13 · Arbres généraux — Parcours préfixe par premier enfant et frère suivant
+// Chaque nœud peut avoir plusieurs enfants. Le premier lien descend et le second passe au frère.
+// La valeur -1 indique la fin d’une liste. Visitez le parent avant ses enfants.
+// Résultat attendu → 0 1 4 5 2 3 6
+Algorithme ArbreGeneral;
+Var
+    premier[7], frere[7] : Entier;
+    i : Entier;
+Procedure Prefixe(s : Entier)
+Var
+    enfant : Entier;
+Debut
+    Ecrire(s);
+    enfant := premier[s];
+    TantQue enfant <> -1 Faire
+        Prefixe(enfant);
+        enfant := frere[enfant];
+    FinTantQue;
+Fin;
+
+Debut
+    Pour i := 0 a 6 Faire
+        premier[i] := -1;
+        frere[i] := -1;
+    FinPour;
+    // Enfants de 0
+    premier[0] := 1;
+    frere[1] := 2;
+    frere[2] := 3;
+    // Enfants de 1 puis de 3
+    premier[1] := 4;
+    frere[4] := 5;
+    premier[3] := 6;
+    Prefixe(0);
+Fin.

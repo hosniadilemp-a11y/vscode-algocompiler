@@ -1,0 +1,14 @@
+// 05 · Pointeurs et allocation dynamique — Exercice 1 · Modifier une valeur par son adresse
+// Placez l’adresse de x dans p. Augmentez la valeur pointée de 3 sans affecter x directement.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 15
+Algorithme Adresse;
+Var
+    x : Entier;
+    p : ^Entier;
+Debut
+    x := 12;
+    p := __1__;
+    p^ := __2__;
+    Ecrire(x);
+Fin.

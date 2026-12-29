@@ -1,0 +1,32 @@
+// Chapitre 13 · Arbres généraux — Compter les feuilles avec un tableau des parents
+// Chaque nœud sauf la racine a un parent. Comptez combien de fois chaque indice apparaît
+// comme parent. Un nœud sans enfant est une feuille. Ici les feuilles sont 2, 4, 5 et 6.
+// Résultat attendu → 4
+Algorithme CompterFeuilles;
+Var
+    parent[7], enfants[7] : Entier;
+    i, feuilles : Entier;
+Debut
+    // La racine 0 a trois enfants. Le nœud 1 en a deux et le nœud 3 en a un.
+    parent[0] := -1;
+    parent[1] := 0;
+    parent[2] := 0;
+    parent[3] := 0;
+    parent[4] := 1;
+    parent[5] := 1;
+    parent[6] := 3;
+
+    Pour i := 0 a 6 Faire
+        enfants[i] := 0;
+    FinPour;
+    Pour i := 1 a 6 Faire
+        enfants[parent[i]] := enfants[parent[i]] + 1;
+    FinPour;
+    feuilles := 0;
+    Pour i := 0 a 6 Faire
+        Si enfants[i] = 0 Alors
+            feuilles := feuilles + 1;
+        Fsi
+    FinPour;
+    Ecrire(feuilles);
+Fin.

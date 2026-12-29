@@ -1,0 +1,29 @@
+// 15 · Hachage — Exercice 2 · Insérer avec retour en début de table
+// La clé 19 vise la case 4, déjà occupée. Cherchez la prochaine case libre par sondage linéaire.
+// Revenez à la première case après la dernière. Limitez le parcours à cinq essais.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 1 19
+Algorithme InsertionCirculaire;
+Var
+    cases[5] : Entier;
+    cle, indice, essais : Entier;
+Debut
+    cases[0] := 14;
+    cases[1] := -1;
+    cases[2] := 2;
+    cases[3] := -1;
+    cases[4] := 9;
+    cle := 19;
+    indice := __1__;
+    essais := 0;
+    TantQue (cases[indice] <> -1) Et (essais < 5) Faire
+        indice := __2__;
+        essais := essais + 1;
+    FinTantQue;
+    Si essais < 5 Alors
+        cases[indice] := cle;
+        Ecrire(indice, cases[indice]);
+    Sinon
+        Ecrire("Table pleine");
+    Fsi
+Fin.

@@ -12,6 +12,7 @@ Module._load = function(id, ...args) {
 };
 const { parseAlgoDocument, AlgoCompletionProvider } = require('../out/completion');
 const { formattedLines } = require('../out/editor');
+const { blankOffsets, CourseTree } = require('../out/examples');
 Module._load = original;
 const chapter = prefix => fs.readFileSync('test_chapters/' +
     fs.readdirSync('test_chapters').find(name => name.startsWith(prefix)), 'utf8');
@@ -42,4 +43,35 @@ test('indentation is stable on every example', () => {
 test('indentation configuration uses valid regular expressions', () => {
     const {indentationRules: rules} = require('../language-configuration.json');
     for (const { pattern, flags } of Object.values(rules)) { new RegExp(pattern, flags); }
+});
+
+test('Ouvrir completion inserts the handle exactly once', () => {
+    const snippet = text => {
+        const doc = { getText: () => text, lineAt: () => ({text}) };
+        const items = new AlgoCompletionProvider().provideCompletionItems(doc, { character: text.length });
+        return String(items.find(i => i.label === 'Ouvrir').insertText);
+    };
+    assert.match(snippet('Ouv'), /^\$\{1:f\} := Ouvrir\("\$\{2:notes\.bin\}", /);
+    for (const text of ['f := Ouv', 'notes=ouv', 'monFichier <- ']) {
+        assert.match(snippet(text), /^Ouvrir\("\$\{1:notes\.bin\}", /);
+    }
+});
+
+test('exercise selection skips comments and quoted strings', () => {
+    const text = 'Écrire("__4__", __1__); // __2__\n# __3__\nval__5__ := __20__;';
+    assert.deepEqual(blankOffsets(text).map(b => text.slice(b.start,b.end)), ['__1__', '__20__']);
+});
+
+test('ten chapters and five advanced topics with two exercises per topic', () => {
+    const course = new CourseTree('examples');
+    const roots = course.getChildren();
+    assert.equal(roots.length, 11);
+    assert.equal(roots[9].children.length, 15);
+    assert.equal(roots[10].children.length, 5);
+    for (const topic of roots[9].children) {
+        assert.equal(topic.children.length, 2);
+        for (const leaf of topic.children) {
+            assert(blankOffsets(fs.readFileSync('examples/' + leaf.path, 'utf8')).length >= 2);
+        }
+    }
 });

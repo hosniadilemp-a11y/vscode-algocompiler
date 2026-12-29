@@ -1,0 +1,28 @@
+// 08 · Listes chaînées — Exercice 1 · Insérer en tête
+// La liste contient déjà 6. Reliez la nouvelle cellule à l’ancienne tête, puis mettez à jour la tête.
+// Le parcours doit afficher les deux valeurs dans l’ordre d’insertion inverse.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 9 6
+Algorithme Insertion;
+Type Cellule = Enregistrement
+Debut
+    valeur : Entier;
+    suiv : ^Cellule;
+Fin;
+Var
+    tete, nouveau, p : ^Cellule;
+Debut
+    tete := Allouer(Taille(Cellule));
+    tete->valeur := 6;
+    tete->suiv := NIL;
+    nouveau := Allouer(Taille(Cellule));
+    nouveau->valeur := 9;
+    nouveau->suiv := __1__;
+    tete := __2__;
+    TantQue tete <> NIL Faire
+        Ecrire(tete->valeur);
+        p := tete;
+        tete := tete->suiv;
+        Liberer(p);
+    FinTantQue;
+Fin.

@@ -1,0 +1,24 @@
+// 06 · Structures et enregistrements — Exercice 2 · Valoriser un stock
+// Multipliez le prix unitaire par la quantité de chaque article et additionnez leurs valeurs.
+// Accédez aux champs en passant par l’indice du tableau.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 51
+Algorithme Stock;
+Type Article = Enregistrement
+Debut
+    prix, quantite : Entier;
+Fin;
+Var
+    t[2] : Article;
+    i, total : Entier;
+Debut
+    t[0].prix := 5;
+    t[0].quantite := 3;
+    t[1].prix := 9;
+    t[1].quantite := 4;
+    total := 0;
+    Pour i := 0 a 1 Faire
+        total := total + __1__ * __2__;
+    FinPour;
+    Ecrire(total);
+Fin.

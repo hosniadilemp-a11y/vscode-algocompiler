@@ -1,0 +1,54 @@
+// Chapitre 12 · Arbres binaires — Recherche dans un arbre binaire de recherche
+// Les clés à gauche sont plus petites et celles à droite plus grandes.
+// Suivez le chemin vers 5, puis cherchez la clé absente 9.
+// Résultat attendu → Vrai Faux
+Type Noeud = Enregistrement
+Debut
+    cle : Entier;
+    gauche, droite : ^Noeud;
+Fin;
+
+Fonction Contient(p : ^Noeud, cible : Entier) : Booleen;
+Debut
+    TantQue p <> NIL Faire
+        Si p->cle = cible Alors
+            Retourner Vrai;
+        Sinon
+            Si cible < p->cle Alors
+                p := p->gauche;
+            Sinon
+                p := p->droite;
+            Fsi
+        Fsi
+    FinTantQue;
+    Retourner Faux;
+Fin;
+
+Algorithme RechercheABR;
+Var
+    racine, petit, grand, milieu : ^Noeud;
+Debut
+    racine := Allouer(Taille(Noeud));
+    petit := Allouer(Taille(Noeud));
+    grand := Allouer(Taille(Noeud));
+    milieu := Allouer(Taille(Noeud));
+    racine->cle := 8;
+    racine->gauche := petit;
+    racine->droite := grand;
+    petit->cle := 3;
+    petit->gauche := NIL;
+    petit->droite := milieu;
+    grand->cle := 12;
+    grand->gauche := NIL;
+    grand->droite := NIL;
+    milieu->cle := 5;
+    milieu->gauche := NIL;
+    milieu->droite := NIL;
+
+    Ecrire(Contient(racine, 5), Contient(racine, 9));
+
+    Liberer(milieu);
+    Liberer(petit);
+    Liberer(grand);
+    Liberer(racine);
+Fin.

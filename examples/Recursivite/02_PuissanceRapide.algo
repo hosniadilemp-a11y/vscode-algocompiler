@@ -1,0 +1,24 @@
+// Chapitre 11 · Récursivité — Puissance par divisions successives
+// Pour un exposant naturel, calculez une seule fois la puissance d’exposant moitié.
+// Si l’exposant est impair, il reste un facteur à multiplier.
+// Résultat attendu → 1024 27 1
+Fonction Elever(x : Entier, n : Entier) : Entier;
+Var
+    demi : Entier;
+Debut
+    Si n = 0 Alors
+        Retourner 1;
+    Sinon
+        demi := Elever(x, n Div 2);
+        Si n Mod 2 = 0 Alors
+            Retourner demi * demi;
+        Sinon
+            Retourner x * demi * demi;
+        Fsi
+    Fsi
+Fin;
+
+Algorithme PuissanceRapide;
+Debut
+    Ecrire(Elever(2, 10), Elever(3, 3), Elever(7, 0));
+Fin.

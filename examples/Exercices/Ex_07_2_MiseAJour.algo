@@ -1,0 +1,28 @@
+// 07 · Fichiers binaires — Exercice 2 · Corriger le deuxième entier
+// Ajoutez 5 uniquement au deuxième entier. Avancez puis revenez au début de cet entier
+// après sa lecture. Exprimez chaque déplacement en fonction de la taille d’un entier.
+// Complétez les 3 zones numérotées puis exécutez le programme.
+// Résultat attendu → 10 25 30
+Algorithme Correction;
+Var
+    f : Fichier de Entier;
+    x : Entier;
+Debut
+    f := Ouvrir("tp7_correction.bin", Ecriture);
+    Ecrire(f, 10, 20, 30);
+    Fermer(f);
+
+    f := Ouvrir("tp7_correction.bin", __1__);
+    Pointer(f, __2__);
+    Lire(f, x);
+    Pointer(f, __3__);
+    Ecrire(f, x + 5);
+    Fermer(f);
+
+    f := Ouvrir("tp7_correction.bin", Lecture);
+    TantQue Non FinFichier(f) Faire
+        Lire(f, x);
+        Ecrire(x);
+    FinTantQue;
+    Fermer(f);
+Fin.

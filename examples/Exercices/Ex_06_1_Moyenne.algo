@@ -1,0 +1,20 @@
+// 06 · Structures et enregistrements — Exercice 1 · Calculer la moyenne d’un étudiant
+// Calculez la moyenne des deux notes de la fiche. L’étudiant est admis à partir de 10 inclus.
+// Testez ensuite les notes 8 et 12 pour vérifier le seuil.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 13.0 Vrai
+Algorithme Bulletin;
+Type Etudiant = Enregistrement
+Debut
+    tp, examen, moyenne : Reel;
+    admis : Booleen;
+Fin;
+Var
+    e : Etudiant;
+Debut
+    e.tp := 11.0;
+    e.examen := 15.0;
+    e.moyenne := __1__;
+    e.admis := __2__;
+    Ecrire(e.moyenne, e.admis);
+Fin.

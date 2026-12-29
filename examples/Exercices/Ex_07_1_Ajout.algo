@@ -1,0 +1,26 @@
+// 07 · Fichiers binaires — Exercice 1 · Ajouter une note et relire le fichier
+// Créez deux notes puis ajoutez 16 en conservant les deux premières.
+// Rouvrez le fichier en lecture et additionnez les trois notes jusqu’à la fin du fichier.
+// Complétez les 3 zones numérotées puis exécutez le programme.
+// Résultat attendu → 38
+Algorithme AjouterNote;
+Var
+    f : Fichier de Entier;
+    note, total : Entier;
+Debut
+    f := Ouvrir("tp7_ajout.bin", Ecriture);
+    Ecrire(f, 10, 12);
+    Fermer(f);
+    f := Ouvrir("tp7_ajout.bin", __1__);
+    Ecrire(f, 16);
+    Fermer(f);
+
+    f := Ouvrir("tp7_ajout.bin", __2__);
+    total := 0;
+    TantQue Non FinFichier(f) Faire
+        __3__;
+        total := total + note;
+    FinTantQue;
+    Fermer(f);
+    Ecrire(total);
+Fin.

@@ -1,0 +1,21 @@
+// 03 · Chaînes de caractères — Exercice 2 · Reconnaître un palindrome
+// Comparez les caractères symétriques de la première moitié du mot.
+// Testez aussi avec le mot table, qui doit produire Faux.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → Vrai
+Algorithme Palindrome;
+Var
+    mot[20] : Chaine;
+    i, n : Entier;
+    ok : Booleen;
+Debut
+    mot := "radar";
+    n := Longueur(mot);
+    ok := Vrai;
+    Pour i := 0 a __1__ Faire
+        Si mot[i] <> mot[__2__] Alors
+            ok := Faux;
+        Fsi
+    FinPour;
+    Ecrire(ok);
+Fin.

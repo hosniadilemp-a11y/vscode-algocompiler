@@ -94,62 +94,6 @@
     ]
   },
   {
-    "title": "Pointeurs",
-    "icon": "symbol-reference",
-    "examples": [
-      {
-        "title": "Adresses et pointeurs",
-        "path": "Pointers/00_Tutoriel_Pointeurs.algo"
-      },
-      {
-        "title": "Analyser une chaîne",
-        "path": "Pointers/Analyse_Chaine_Pointeur.algo"
-      },
-      {
-        "title": "Manipuler les pointeurs",
-        "path": "Pointers/Bases_Pointeurs.algo"
-      },
-      {
-        "title": "Échanger deux valeurs",
-        "path": "Pointers/Echange_Valeurs.algo"
-      },
-      {
-        "title": "Minimum et maximum",
-        "path": "Pointers/MinMax_Arithmetique.algo"
-      },
-      {
-        "title": "Tester une allocation",
-        "path": "Pointers/Test_Allocation.algo"
-      }
-    ]
-  },
-  {
-    "title": "Allocation dynamique",
-    "icon": "circuit-board",
-    "examples": [
-      {
-        "title": "Allouer et libérer",
-        "path": "Dynamic_Allocation/00_Tutoriel_Allocation_Dynamique.algo"
-      },
-      {
-        "title": "Bases de l’allocation",
-        "path": "Dynamic_Allocation/Bases_Allocation.algo"
-      },
-      {
-        "title": "Filtrer les nombres pairs",
-        "path": "Dynamic_Allocation/Filtrage_Pairs.algo"
-      },
-      {
-        "title": "Redimensionner un tableau",
-        "path": "Dynamic_Allocation/Redimensionnement.algo"
-      },
-      {
-        "title": "Transposée d’une matrice",
-        "path": "Dynamic_Allocation/Transposee_Matrice.algo"
-      }
-    ]
-  },
-  {
     "title": "Fonctions et procédures",
     "icon": "symbol-method",
     "examples": [
@@ -184,7 +128,57 @@
     ]
   },
   {
-    "title": "Enregistrements",
+    "title": "Pointeurs et allocation dynamique",
+    "icon": "symbol-reference",
+    "examples": [
+      {
+        "title": "Adresses et pointeurs",
+        "path": "Pointers/00_Tutoriel_Pointeurs.algo"
+      },
+      {
+        "title": "Analyser une chaîne",
+        "path": "Pointers/Analyse_Chaine_Pointeur.algo"
+      },
+      {
+        "title": "Manipuler les pointeurs",
+        "path": "Pointers/Bases_Pointeurs.algo"
+      },
+      {
+        "title": "Échanger deux valeurs",
+        "path": "Pointers/Echange_Valeurs.algo"
+      },
+      {
+        "title": "Minimum et maximum",
+        "path": "Pointers/MinMax_Arithmetique.algo"
+      },
+      {
+        "title": "Tester une allocation",
+        "path": "Pointers/Test_Allocation.algo"
+      },
+      {
+        "title": "Allouer et libérer",
+        "path": "Dynamic_Allocation/00_Tutoriel_Allocation_Dynamique.algo"
+      },
+      {
+        "title": "Bases de l’allocation",
+        "path": "Dynamic_Allocation/Bases_Allocation.algo"
+      },
+      {
+        "title": "Filtrer les nombres pairs",
+        "path": "Dynamic_Allocation/Filtrage_Pairs.algo"
+      },
+      {
+        "title": "Redimensionner un tableau",
+        "path": "Dynamic_Allocation/Redimensionnement.algo"
+      },
+      {
+        "title": "Transposée d’une matrice",
+        "path": "Dynamic_Allocation/Transposee_Matrice.algo"
+      }
+    ]
+  },
+  {
+    "title": "Structures et enregistrements",
     "icon": "symbol-structure",
     "examples": [
       {
@@ -222,6 +216,36 @@
       {
         "title": "Location de voitures",
         "path": "Enregistrements/09_Location_Voitures.algo"
+      }
+    ]
+  },
+  {
+    "title": "Fichiers binaires",
+    "icon": "file-binary",
+    "examples": [
+      {
+        "title": "Créer et lire un fichier",
+        "path": "Fichiers/00_Tutoriel_Fichiers.algo"
+      },
+      {
+        "title": "Ajouter des notes",
+        "path": "Fichiers/01_Ajouter_des_notes.algo"
+      },
+      {
+        "title": "Corriger une note",
+        "path": "Fichiers/02_Corriger_une_note.algo"
+      },
+      {
+        "title": "Tableaux et matrices",
+        "path": "Fichiers/03_Tableaux_et_matrices.algo"
+      },
+      {
+        "title": "Chaînes de taille variable",
+        "path": "Fichiers/04_Chaines_variables.algo"
+      },
+      {
+        "title": "Sauvegarder une liste",
+        "path": "Fichiers/05_Sauvegarder_une_liste.algo"
       }
     ]
   },
@@ -286,32 +310,228 @@
     ]
   },
   {
-    "title": "Fichiers binaires",
-    "icon": "file-binary",
+    "title": "Exercices à compléter",
+    "icon": "edit",
     "examples": [
       {
-        "title": "Créer et lire un fichier",
-        "path": "Fichiers/00_Tutoriel_Fichiers.algo"
+        "title": "1 · Convertir une durée",
+        "path": "Exercices/Ex_01_1_Duree.algo",
+        "topic": 1
       },
       {
-        "title": "Ajouter des notes",
-        "path": "Fichiers/01_Ajouter_des_notes.algo"
+        "title": "2 · Additionner les nombres pairs",
+        "path": "Exercices/Ex_01_2_Pairs.algo",
+        "topic": 1
       },
       {
-        "title": "Corriger une note",
-        "path": "Fichiers/02_Corriger_une_note.algo"
+        "title": "1 · Trouver le premier maximum",
+        "path": "Exercices/Ex_02_1_Maximum.algo",
+        "topic": 2
       },
       {
-        "title": "Tableaux et matrices",
-        "path": "Fichiers/03_Tableaux_et_matrices.algo"
+        "title": "2 · Calculer la trace d’une matrice",
+        "path": "Exercices/Ex_02_2_Trace.algo",
+        "topic": 2
       },
       {
-        "title": "Chaînes de taille variable",
-        "path": "Fichiers/04_Chaines_variables.algo"
+        "title": "1 · Compter une lettre",
+        "path": "Exercices/Ex_03_1_Occurrences.algo",
+        "topic": 3
       },
       {
-        "title": "Sauvegarder une liste",
-        "path": "Fichiers/05_Sauvegarder_une_liste.algo"
+        "title": "2 · Reconnaître un palindrome",
+        "path": "Exercices/Ex_03_2_Palindrome.algo",
+        "topic": 3
+      },
+      {
+        "title": "1 · Calculer une remise",
+        "path": "Exercices/Ex_04_1_Remise.algo",
+        "topic": 4
+      },
+      {
+        "title": "2 · Permuter deux variables",
+        "path": "Exercices/Ex_04_2_Permutation.algo",
+        "topic": 4
+      },
+      {
+        "title": "1 · Modifier une valeur par son adresse",
+        "path": "Exercices/Ex_05_1_Adresse.algo",
+        "topic": 5
+      },
+      {
+        "title": "2 · Réserver puis libérer un entier",
+        "path": "Exercices/Ex_05_2_Allocation.algo",
+        "topic": 5
+      },
+      {
+        "title": "1 · Calculer la moyenne d’un étudiant",
+        "path": "Exercices/Ex_06_1_Moyenne.algo",
+        "topic": 6
+      },
+      {
+        "title": "2 · Valoriser un stock",
+        "path": "Exercices/Ex_06_2_Stock.algo",
+        "topic": 6
+      },
+      {
+        "title": "1 · Ajouter une note et relire le fichier",
+        "path": "Exercices/Ex_07_1_Ajout.algo",
+        "topic": 7
+      },
+      {
+        "title": "2 · Corriger le deuxième entier",
+        "path": "Exercices/Ex_07_2_MiseAJour.algo",
+        "topic": 7
+      },
+      {
+        "title": "1 · Insérer en tête",
+        "path": "Exercices/Ex_08_1_Insertion.algo",
+        "topic": 8
+      },
+      {
+        "title": "2 · Additionner une liste",
+        "path": "Exercices/Ex_08_2_SommeListe.algo",
+        "topic": 8
+      },
+      {
+        "title": "1 · Dépiler en ordre inverse",
+        "path": "Exercices/Ex_09_1_Pile.algo",
+        "topic": 9
+      },
+      {
+        "title": "2 · Parcourir une file circulaire",
+        "path": "Exercices/Ex_09_2_FileCirculaire.algo",
+        "topic": 9
+      },
+      {
+        "title": "1 · Bilan des admissions",
+        "path": "Exercices/Ex_10_1_Bilan.algo",
+        "topic": 10
+      },
+      {
+        "title": "2 · Retrouver la meilleure fiche",
+        "path": "Exercices/Ex_10_2_MeilleureFiche.algo",
+        "topic": 10
+      },
+      {
+        "title": "1 · Additionner les chiffres",
+        "path": "Exercices/Ex_11_1_Chiffres.algo",
+        "topic": 11
+      },
+      {
+        "title": "2 · Compter les façons de monter un escalier",
+        "path": "Exercices/Ex_11_2_Escalier.algo",
+        "topic": 11
+      },
+      {
+        "title": "1 · Compter les nœuds",
+        "path": "Exercices/Ex_12_1_TailleArbre.algo",
+        "topic": 12
+      },
+      {
+        "title": "2 · Rechercher le minimum",
+        "path": "Exercices/Ex_12_2_MinimumABR.algo",
+        "topic": 12
+      },
+      {
+        "title": "1 · Déterminer la profondeur",
+        "path": "Exercices/Ex_13_1_Profondeur.algo",
+        "topic": 13
+      },
+      {
+        "title": "2 · Lister les enfants directs",
+        "path": "Exercices/Ex_13_2_Enfants.algo",
+        "topic": 13
+      },
+      {
+        "title": "1 · Trouver les successeurs",
+        "path": "Exercices/Ex_14_1_Successeurs.algo",
+        "topic": 14
+      },
+      {
+        "title": "2 · Compter les chemins de longueur deux",
+        "path": "Exercices/Ex_14_2_DeuxArcs.algo",
+        "topic": 14
+      },
+      {
+        "title": "1 · Repérer les collisions",
+        "path": "Exercices/Ex_15_1_Collisions.algo",
+        "topic": 15
+      },
+      {
+        "title": "2 · Insérer avec retour en début de table",
+        "path": "Exercices/Ex_15_2_InsertionCirculaire.algo",
+        "topic": 15
+      }
+    ]
+  },
+  {
+    "title": "Récursivité",
+    "icon": "sync",
+    "examples": [
+      {
+        "title": "PGCD par l’algorithme d’Euclide",
+        "path": "Recursivite/01_Euclide.algo"
+      },
+      {
+        "title": "Puissance par divisions successives",
+        "path": "Recursivite/02_PuissanceRapide.algo"
+      }
+    ]
+  },
+  {
+    "title": "Arbres binaires",
+    "icon": "type-hierarchy",
+    "examples": [
+      {
+        "title": "Parcours infixe",
+        "path": "Arbres_Binaires/01_ParcoursInfixe.algo"
+      },
+      {
+        "title": "Recherche dans un arbre binaire de recherche",
+        "path": "Arbres_Binaires/02_RechercheABR.algo"
+      }
+    ]
+  },
+  {
+    "title": "Arbres généraux",
+    "icon": "list-tree",
+    "examples": [
+      {
+        "title": "Compter les feuilles avec un tableau des parents",
+        "path": "Arbres_Generaux/01_Feuilles.algo"
+      },
+      {
+        "title": "Parcours préfixe par premier enfant et frère suivant",
+        "path": "Arbres_Generaux/02_ParcoursGeneral.algo"
+      }
+    ]
+  },
+  {
+    "title": "Graphes",
+    "icon": "graph",
+    "examples": [
+      {
+        "title": "Degrés entrants et sortants",
+        "path": "Graphes/01_Degres.algo"
+      },
+      {
+        "title": "Parcours en largeur et distances",
+        "path": "Graphes/02_Largeur.algo"
+      }
+    ]
+  },
+  {
+    "title": "Hachage",
+    "icon": "table",
+    "examples": [
+      {
+        "title": "Ranger des clés par sondage linéaire",
+        "path": "Hachage/01_Sondage.algo"
+      },
+      {
+        "title": "Rechercher une clé par chaînage",
+        "path": "Hachage/02_Chainage.algo"
       }
     ]
   }

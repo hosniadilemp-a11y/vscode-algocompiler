@@ -1,0 +1,45 @@
+// Chapitre 14 · Graphes — Parcours en largeur et distances
+// Cherchez les distances minimales depuis 0 dans un graphe non pondéré.
+// Marquez chaque sommet dès son entrée dans la file pour éviter les doublons et les cycles.
+// Une distance de -1 en fin de parcours indique un sommet inaccessible.
+// Résultat attendu → 0 1 1 2 -1
+Algorithme Distances;
+Var
+    m[5][5] : Entier;
+    file[5], distance[5] : Entier;
+    i, j, s, tete, apres : Entier;
+Debut
+    Pour i := 0 a 4 Faire
+        Pour j := 0 a 4 Faire
+            m[i][j] := 0;
+        FinPour;
+    FinPour;
+    m[0][1] := 1;
+    m[0][2] := 1;
+    m[1][3] := 1;
+    m[2][3] := 1;
+    m[3][0] := 1;
+    // Le sommet 4 est isolé.
+
+    Pour i := 0 a 4 Faire
+        distance[i] := -1;
+    FinPour;
+    tete := 0;
+    apres := 1;
+    file[0] := 0;
+    distance[0] := 0;
+    TantQue tete < apres Faire
+        s := file[tete];
+        tete := tete + 1;
+        Pour j := 0 a 4 Faire
+            Si (m[s][j] = 1) Et (distance[j] = -1) Alors
+                distance[j] := distance[s] + 1;
+                file[apres] := j;
+                apres := apres + 1;
+            Fsi
+        FinPour;
+    FinTantQue;
+    Pour i := 0 a 4 Faire
+        Ecrire(distance[i]);
+    FinPour;
+Fin.

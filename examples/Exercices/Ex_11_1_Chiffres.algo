@@ -1,0 +1,18 @@
+// 11 · Récursivité — Exercice 1 · Additionner les chiffres
+// Pour un entier naturel inférieur à 10, renvoyez cet entier. Sinon, ajoutez le dernier chiffre
+// à la somme des chiffres du quotient entier par 10.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 17 0
+Fonction SommeChiffres(n : Entier) : Entier;
+Debut
+    Si __1__ Alors
+        Retourner n;
+    Sinon
+        Retourner (n Mod 10) + __2__;
+    Fsi
+Fin;
+
+Algorithme Chiffres;
+Debut
+    Ecrire(SommeChiffres(809), SommeChiffres(0));
+Fin.

@@ -1,0 +1,14 @@
+// 01 · Les bases — Exercice 1 · Convertir une durée
+// Transformez un nombre entier de minutes en heures et minutes restantes.
+// Vérifiez aussi avec 60 minutes, puis avec 59 minutes.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 2 17
+Algorithme Duree;
+Var
+    total, heures, reste : Entier;
+Debut
+    total := 137;
+    heures := total __1__ 60;
+    reste := total __2__ 60;
+    Ecrire(heures, reste);
+Fin.

@@ -3,6 +3,8 @@ import contextlib
 import io
 import json
 import os
+import re
+from collections import Counter
 from pathlib import Path
 import struct
 import subprocess
@@ -41,16 +43,43 @@ class FileTests(unittest.TestCase):
 
     def test_catalog(self):
         catalog = json.loads((ROOT / "examples/catalog.json").read_text(encoding="utf8"))
-        self.assertEqual(len(catalog), 10)
+        self.assertEqual(len(catalog), 15)
+        self.assertEqual([c["title"] for c in catalog[5:7]], ["Structures et enregistrements", "Fichiers binaires"])
+        self.assertEqual([c["title"] for c in catalog[9:]], ["Exercices à compléter", "Récursivité",
+                         "Arbres binaires", "Arbres généraux", "Graphes", "Hachage"])
+        exercises = catalog[9]["examples"]
+        self.assertEqual(Counter(ex["topic"] for ex in exercises), {i: 2 for i in range(1, 16)})
+        self.assertEqual([len(c["examples"]) for c in catalog[10:]], [2] * 5)
         files = [ex["path"] for ch in catalog for ex in ch["examples"]]
-        self.assertEqual(len(files), 64)
+        self.assertEqual(len(files), 104)
+        self.assertEqual(len(set(files)), len(files))
         folder = ROOT / "examples"
         self.assertCountEqual(files, [p.relative_to(folder).as_posix() for p in folder.glob("*/*.algo")])
         for item in files:
             with self.subTest(example=item):
                 path = folder / item
                 data = "Ada\n20\n" if "Tutoriel_Bases" in item else "5\n2\n"
-                result = self.execute(path.read_text(encoding="utf-8-sig"), data, item.startswith("Fichiers/"))
+                source = path.read_text(encoding="utf-8-sig")
+                if item.startswith("Exercices/"):
+                    self.assertTrue(source.startswith("// "))
+                    self.assertIn("// Résultat attendu", source)
+                    markers = re.findall(r"__\d+__", source)
+                    self.assertGreaterEqual(len(markers), 2)
+                    self.assertEqual(markers, [f"__{n + 1}__" for n in range(len(markers))])
+                    code, errors = _compile_source(source)
+                    self.assertFalse(code)
+                    self.assertEqual([e["code"] for e in errors], ["E2.exercice"] * len(markers))
+                    for marker, error in zip(markers, errors):
+                        line = source.splitlines()[error["line"] - 1]
+                        self.assertTrue(line[error["column"] - 1:].startswith(marker))
+                    continue
+                if item.startswith("Fichiers/"):
+                    self.assertIn('f := Ouvrir("', source)
+                    self.assertNotIn('Ouvrir(f,', source)
+                result = self.execute(source, data, item.startswith("Fichiers/"))
+                if "// Résultat attendu → " in source:
+                    expected = source.split("// Résultat attendu → ", 1)[1].splitlines()[0]
+                    self.assertIn(expected, result)
                 self.assertIn("Exécution terminée", result)
         preview = inspect_binary("etudiants_tp.bin")
         self.assertIn("39 octets", preview)
@@ -58,6 +87,82 @@ class FileTests(unittest.TestCase):
         self.assertIn("نور", inspect_binary("mots_tp.bin"))
         self.assertIn("Algèbre", inspect_binary("matrices_tp.bin"))
         self.assertIn("Graphe", inspect_binary("liste_tp.bin"))
+
+    def test_open_assignment(self):
+        for assign in (":=", "=", "<-"):
+            with self.subTest(assign=assign):
+                out = self.execute(f"""Algorithme Test;
+Var f : Fichier de Entier; x : Entier;
+Debut
+    f {assign} Ouvrir("test.bin", Ecriture);
+    x := 4;
+    Ecrire(f, x + 5);
+    Fermer(f);
+    f {assign} ouvrir ("test.bin", Ajout);
+    Ecrire(f, 12);
+    Fermer(f);
+    f {assign} OUVRIR("test.bin", MiseAJour);
+    Pointer(f, Taille(x));
+    Ecrire(f, 18);
+    Fermer(f);
+    f {assign} Ouvrir("test.bin", Lecture);
+    Lire(f, x);
+    Ecrire(x, x = 9);
+    Lire(f, x);
+    Ecrire(x, Position(f), FinFichier(f));
+    Fermer(f);
+Fin.""", trace=True)
+                self.assertIn("9 Vrai 18 8 Vrai", out)
+
+    def test_file_name_and_mode_as_variables(self):
+        output = self.execute("""Algorithme Test;
+Var f : Fichier de Entier; nom[30], mode[15] : Chaine; n : Entier;
+Debut
+    nom := "test_variable.bin";
+    mode := "Ecriture";
+    f = Ouvrir(nom, mode);
+    Ecrire(f, 5);
+    Fermer(f);
+    f = Ouvrir(nom, Lecture);
+    Lire(f, n);
+    Ecrire(n, n / 2);
+    Fermer(f);
+Fin.""")
+        self.assertIn("5 2.5", output)
+
+    def test_open_in_procedure_and_scalar_references(self):
+        output = self.execute("""Algorithme Passage;
+Var f : Fichier de Entier; x, y : Entier;
+Procedure Echanger(Var a : Entier, Var b : Entier)
+Var tmp : Entier;
+Debut tmp := a; a := b; b := tmp; Fin;
+Procedure Charger(Var flux : Fichier de Entier, Var a : Entier, Var b : Entier)
+Debut
+    flux := Ouvrir("ref.bin", Lecture);
+    Lire(flux, a);
+    Fermer(flux);
+    Lire(b);
+    Echanger(a, b);
+Fin;
+Debut
+    f := Ouvrir("ref.bin", Ecriture);
+    Ecrire(f, 7);
+    Fermer(f);
+    Charger(f, x, y);
+    Ecrire(x, y);
+Fin.""", "25\n")
+        self.assertIn("25 7", output)
+
+    def test_markers_skip_literals_and_comments(self):
+        source = """Algorithme Test;
+Debut
+    Ecrire("__1__"); // __2__
+    # __3__
+    Ecrire(__4__, __5__);
+Fin."""
+        _, errors = _compile_source(source)
+        self.assertEqual([(e["line"], e["column"]) for e in errors], [(5, 12), (5, 19)])
+        self.assertIn("__1__ 7 8", self.execute(source.replace("__4__", "7").replace("__5__", "8")))
 
     def test_typed_bytes_and_relative_moves(self):
         output = self.execute('''Algorithme Test;
@@ -139,7 +244,10 @@ Fin.''', "24\n")
 
     def test_compile_diagnostics(self):
         for statement in ('Lire(f, r);', 'Ecrire(f, r);', 'Lire(f);', 'Ecrire(f);',
-                          'Pointer(f, 1.5);', 'Ouvrir(f, "n.bin", Erreur);', 'Fermer(r);'):
+                          'Pointer(f, 1.5);', 'Ouvrir(f, "n.bin", Erreur);', 'Fermer(r);',
+                          'f := Ouvrir(1, Lecture);', 'r = Ouvrir("n.bin", Lecture);',
+                          'f := Ouvrir(f, "n.bin", Lecture);', 'f := Ouvrir("n.bin", 7);',
+                          'f := Ouvrir();', 'Ouvrir("n.bin", Lecture);', 'f := f;'):
             with self.subTest(statement=statement):
                 _, errs = _compile_source('Algorithme A; Var f : Fichier de Entier; r : Reel;\nDebut\n' +
                                          statement + '\nFin.')

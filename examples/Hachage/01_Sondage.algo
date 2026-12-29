@@ -1,0 +1,35 @@
+// Chapitre 15 · Hachage — Ranger des clés par sondage linéaire
+// Rangez quatre clés positives distinctes dans cinq cases. La valeur -1 signifie libre.
+// Les clés 9, 14 et 19 visent toutes la case 4. Essayez la case suivante et revenez à 0 après 4.
+// Limitez les essais pour reconnaître une table pleine.
+// Résultat attendu → 14 19 2 -1 9
+Algorithme SondageLineaire;
+Var
+    cases[5], cles[4] : Entier;
+    i, indice, essais : Entier;
+Debut
+    Pour i := 0 a 4 Faire
+        cases[i] := -1;
+    FinPour;
+    cles[0] := 9;
+    cles[1] := 14;
+    cles[2] := 19;
+    cles[3] := 2;
+
+    Pour i := 0 a 3 Faire
+        indice := cles[i] Mod 5;
+        essais := 0;
+        TantQue (cases[indice] <> -1) Et (essais < 5) Faire
+            indice := (indice + 1) Mod 5;
+            essais := essais + 1;
+        FinTantQue;
+        Si essais < 5 Alors
+            cases[indice] := cles[i];
+        Sinon
+            Ecrire("Table pleine");
+        Fsi
+    FinPour;
+    Pour i := 0 a 4 Faire
+        Ecrire(cases[i]);
+    FinPour;
+Fin.

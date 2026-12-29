@@ -1,0 +1,48 @@
+// 12 · Arbres binaires — Exercice 1 · Compter les nœuds
+// Un arbre vide ne contient aucun nœud. Pour un arbre non vide, comptez la racine et
+// les nœuds des deux sous-arbres. Vérifiez aussi le cas de l’arbre vide.
+// Complétez les 3 zones numérotées puis exécutez le programme.
+// Résultat attendu → 4 0
+Type Noeud = Enregistrement
+Debut
+    cle : Entier;
+    gauche, droite : ^Noeud;
+Fin;
+
+Fonction Nombre(p : ^Noeud) : Entier;
+Debut
+    Si p = NIL Alors
+        Retourner __1__;
+    Sinon
+        Retourner 1 + __2__ + __3__;
+    Fsi
+Fin;
+
+Algorithme TailleArbre;
+Var
+    racine, petit, grand, milieu : ^Noeud;
+Debut
+    racine := Allouer(Taille(Noeud));
+    petit := Allouer(Taille(Noeud));
+    grand := Allouer(Taille(Noeud));
+    milieu := Allouer(Taille(Noeud));
+    racine->cle := 8;
+    racine->gauche := petit;
+    racine->droite := grand;
+    petit->cle := 3;
+    petit->gauche := NIL;
+    petit->droite := milieu;
+    grand->cle := 12;
+    grand->gauche := NIL;
+    grand->droite := NIL;
+    milieu->cle := 5;
+    milieu->gauche := NIL;
+    milieu->droite := NIL;
+
+    Ecrire(Nombre(racine), Nombre(NIL));
+
+    Liberer(milieu);
+    Liberer(petit);
+    Liberer(grand);
+    Liberer(racine);
+Fin.

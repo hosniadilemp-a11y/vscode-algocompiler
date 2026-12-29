@@ -1,0 +1,30 @@
+// 14 · Graphes — Exercice 2 · Compter les chemins de longueur deux
+// Comptez les chemins du sommet 0 au sommet 3 passant par un seul sommet intermédiaire.
+// Vérifiez pour chaque indice i que les deux arcs nécessaires existent.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 2
+Algorithme DeuxArcs;
+Var
+    m[5][5] : Entier;
+    i, j, nb : Entier;
+Debut
+    Pour i := 0 a 4 Faire
+        Pour j := 0 a 4 Faire
+            m[i][j] := 0;
+        FinPour;
+    FinPour;
+    m[0][1] := 1;
+    m[0][2] := 1;
+    m[1][3] := 1;
+    m[2][3] := 1;
+    m[3][0] := 1;
+    // Le sommet 4 est isolé.
+
+    nb := 0;
+    Pour i := 0 a 4 Faire
+        Si (__1__) Et (__2__) Alors
+            nb := nb + 1;
+        Fsi
+    FinPour;
+    Ecrire(nb);
+Fin.

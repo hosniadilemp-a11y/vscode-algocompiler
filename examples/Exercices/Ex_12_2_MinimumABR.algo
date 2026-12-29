@@ -1,0 +1,43 @@
+// 12 · Arbres binaires — Exercice 2 · Rechercher le minimum
+// Dans cet arbre binaire de recherche non vide, les clés plus petites sont à gauche.
+// Arrêtez-vous au premier nœud sans enfant gauche et affichez sa clé.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 3
+Type Noeud = Enregistrement
+Debut
+    cle : Entier;
+    gauche, droite : ^Noeud;
+Fin;
+
+Algorithme MinimumABR;
+Var
+    racine, petit, grand, milieu, p : ^Noeud;
+Debut
+    racine := Allouer(Taille(Noeud));
+    petit := Allouer(Taille(Noeud));
+    grand := Allouer(Taille(Noeud));
+    milieu := Allouer(Taille(Noeud));
+    racine->cle := 8;
+    racine->gauche := petit;
+    racine->droite := grand;
+    petit->cle := 3;
+    petit->gauche := NIL;
+    petit->droite := milieu;
+    grand->cle := 12;
+    grand->gauche := NIL;
+    grand->droite := NIL;
+    milieu->cle := 5;
+    milieu->gauche := NIL;
+    milieu->droite := NIL;
+
+    p := racine;
+    TantQue __1__ Faire
+        p := __2__;
+    FinTantQue;
+    Ecrire(p->cle);
+
+    Liberer(milieu);
+    Liberer(petit);
+    Liberer(grand);
+    Liberer(racine);
+Fin.

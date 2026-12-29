@@ -1,4 +1,4 @@
-// Chapitre 10 — Un fichier mixte peut contenir plusieurs types.
+// Chapitre 07 — Un fichier mixte peut contenir plusieurs types.
 // La position compte les octets des données, sans les métadonnées.
 Algorithme Matrices;
 Var
@@ -17,13 +17,13 @@ Debut
             M[i][j] := 10 * i + j;
         FinPour;
     FinPour;
-    Ouvrir(f, "matrices_tp.bin", Ecriture);
+    f := Ouvrir("matrices_tp.bin", Ecriture);
     Ecrire(f, nom, T, M);
     Fermer(f);
 
     nom := "";
     M[1][1] := 0;
-    Ouvrir(f, "matrices_tp.bin", Lecture);
+    f := Ouvrir("matrices_tp.bin", Lecture);
     Lire(f, nom);
     Pointer(f, Taille(T));             // Ignorer 3 entiers, soit 12 octets.
     Lire(f, M);

@@ -1,4 +1,4 @@
-// Chapitre 10 — Créer puis relire trois entiers.
+// Chapitre 07 — Créer puis relire trois entiers.
 // Exécutez le programme. Le fichier est créé à côté de ce document.
 // Résultat attendu : 10, 20 et 30 aux positions 0, 4 et 8.
 Algorithme PremiersFichiers;
@@ -6,7 +6,7 @@ Var
     f : Fichier de Entier;
     x, i : Entier;
 Debut
-    Ouvrir(f, "entiers_tp.bin", Ecriture);
+    f := Ouvrir("entiers_tp.bin", Ecriture);
     Pour i := 1 a 3 Faire
         x := i * 10;
         Ecrire(f, x);
@@ -14,7 +14,7 @@ Debut
     Ecrire("Taille en octets", TailleFichier(f), "\n");
     Fermer(f);
 
-    Ouvrir(f, "entiers_tp.bin", Lecture);
+    f := Ouvrir("entiers_tp.bin", Lecture);
     TantQue Non FinFichier(f) Faire
         Ecrire("Position", Position(f));
         Lire(f, x);

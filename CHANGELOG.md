@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0] — Version de test du 29 décembre 2026
+
+- Ouvrez un fichier avec `f := Ouvrir("notes.bin", Lecture);`. Les variantes avec `=` et `<-` sont aussi acceptées. Les suggestions et le modèle `fichier` suivent cette syntaxe.
+- Le chapitre 07 sur les fichiers suit le chapitre 06 sur les structures. Le chapitre 05 réunit pointeurs et allocation dynamique.
+- Le chapitre 10 contient 30 exercices à compléter avec consignes et résultats attendus. La flèche de l’éditeur sélectionne la zone suivante.
+- Cinq chapitres d’approfondissement portent sur la récursivité, les arbres binaires, les arbres généraux, les graphes et le hachage. Les 74 exemples sont disponibles hors connexion.
+- Correction de la lecture des paramètres scalaires passés par référence et de la détection du type des expressions numériques lors de l’écriture dans un fichier.
+
 ## [1.4.0] - 2026-12-29
 
 - 64 exemples hors connexion organisés en dix chapitres dans la barre latérale.

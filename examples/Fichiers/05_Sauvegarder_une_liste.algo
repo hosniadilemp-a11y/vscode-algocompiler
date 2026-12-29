@@ -1,4 +1,4 @@
-// Chapitre 10 — Enregistrer une liste et restaurer ses liens.
+// Chapitre 07 — Enregistrer une liste et restaurer ses liens.
 // Le fichier conserve les données. Les adresses seront recréées.
 Algorithme SauvegarderListe;
 Type Noeud = Enregistrement
@@ -18,12 +18,12 @@ Debut
         p->suiv := tete;
         tete := p;
     FinPour;
-    Ouvrir(f, "liste_tp.bin", Ecriture);
+    f := Ouvrir("liste_tp.bin", Ecriture);
     Ecrire(f, tete);
     Fermer(f);
 
     tete := NIL;
-    Ouvrir(f, "liste_tp.bin", Lecture);
+    f := Ouvrir("liste_tp.bin", Lecture);
     Lire(f, tete);
     Fermer(f);
     p := tete;

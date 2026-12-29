@@ -1,0 +1,16 @@
+// 05 · Pointeurs et allocation dynamique — Exercice 2 · Réserver puis libérer un entier
+// Réservez exactement la place d’un entier. Affichez son contenu puis libérez la zone
+// et réinitialisez le pointeur pour éviter de conserver une adresse invalide.
+// Complétez les 3 zones numérotées puis exécutez le programme.
+// Résultat attendu → 42 Vrai
+Algorithme Allocation;
+Var
+    p : ^Entier;
+Debut
+    p := Allouer(__1__);
+    p^ := 42;
+    Ecrire(p^);
+    __2__;
+    p := __3__;
+    Ecrire(p = NIL);
+Fin.

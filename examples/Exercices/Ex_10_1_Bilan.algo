@@ -1,0 +1,29 @@
+// 10 · Révision générale — Exercice 1 · Bilan des admissions
+// Révision des fonctions, tableaux et conditions. Calculez la note finale avec un poids double
+// pour l’examen. Comptez les étudiants dont la note finale atteint au moins 10.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 2
+Fonction Finale(tp : Entier, examen : Entier) : Reel;
+Debut
+    Retourner __1__;
+Fin;
+
+Algorithme Bilan;
+Var
+    tp[3], examen[3] : Entier;
+    i, admis : Entier;
+Debut
+    tp[0] := 14;
+    examen[0] := 8;
+    tp[1] := 15;
+    examen[1] := 6;
+    tp[2] := 9;
+    examen[2] := 15;
+    admis := 0;
+    Pour i := 0 a 2 Faire
+        Si __2__ Alors
+            admis := admis + 1;
+        Fsi
+    FinPour;
+    Ecrire(admis);
+Fin.

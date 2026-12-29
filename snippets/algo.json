@@ -2,7 +2,7 @@
     "Lire un fichier binaire": {
         "prefix": "fichier",
         "body": [
-            "Ouvrir(${1:f}, \"${2:notes.bin}\", Lecture);",
+            "${1:f} := Ouvrir(\"${2:notes.bin}\", Lecture);",
             "TantQue Non FinFichier(${1:f}) Faire",
             "\tLire(${1:f}, ${3:x});",
             "\tEcrire(${3:x});",

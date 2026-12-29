@@ -1,4 +1,4 @@
-// Chapitre 10 — Remplacer un texte par un texte plus long.
+// Chapitre 07 — Remplacer un texte par un texte plus long.
 // Un champ Chaine sans longueur est de taille variable.
 // Mémoriser sa position AVANT de changer le texte.
 Algorithme Libelles;
@@ -11,7 +11,7 @@ Var
     r : Libelle;
     debutMot : Entier;
 Debut
-    Ouvrir(f, "mots_tp.bin", Ecriture);
+    f := Ouvrir("mots_tp.bin", Ecriture);
     r.texte := "Ada";
     Ecrire(f, r);
     r.texte := "Léa";
@@ -20,7 +20,7 @@ Debut
     Ecrire(f, r);
     Fermer(f);
 
-    Ouvrir(f, "mots_tp.bin", MiseAJour);
+    f := Ouvrir("mots_tp.bin", MiseAJour);
     Lire(f, r);
     debutMot := Position(f);
     Lire(f, r);

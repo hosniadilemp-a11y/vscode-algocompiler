@@ -1282,12 +1282,40 @@ def p_statement_return(p):
     expr_code, expr_type = p[2]
     p[0] = f"{get_indent()}return {expr_code}"
 
+def p_statement_open(p):
+    """statement : ID ASSIGN OUVRIR LPAREN argument_list RPAREN SEMICOLON
+                 | OUVRIR LPAREN argument_list RPAREN SEMICOLON"""
+    if len(p) == 8:
+        handle = p[1]
+        file_type, _ = find_variable(handle)
+        values, types = p[5]
+    else:
+        # A 1.4 program passes the handle as the first argument.
+        values, types = p[3]
+        handle = values[0] if values else ""
+        file_type = types[0] if types else ""
+        values, types = values[1:], types[1:]
+    if len(values) != 2 or not file_type.startswith("FICHIER:"):
+        file_error(p, 'Utilisez f := Ouvrir("notes.bin", Lecture) avec une variable de type Fichier.')
+        p[0] = get_indent() + "pass"
+        return
+    filename, mode = values
+    if types[0].upper() not in ("CHAINE", "CHAINE_TYPE"):
+        file_error(p, "Le nom du fichier doit être une chaîne.")
+    if mode.lower() in ("lecture", "ecriture", "miseajour", "ajout"):
+        mode = repr(mode)
+    elif types[1].upper() not in ("CHAINE", "CHAINE_TYPE"):
+        file_error(p, "Mode attendu : Lecture, Ecriture, MiseAJour ou Ajout.")
+    # Reuse the typed handle allocated by the declaration, including Var parameters.
+    p[0] = f"{get_indent()}{handle}.open({filename}, {mode})"
+
+
 def p_expression_call(p):
     '''expression : ID LPAREN argument_list RPAREN'''
     name = p[1]
     args_exprs, args_types = p[3]
     op = name.lower()
-    builtin = {"ouvrir": ("open", 3, "VOID"), "fermer": ("close", 1, "VOID"),
+    builtin = {"fermer": ("close", 1, "VOID"),
                "pointer": ("move", 2, "VOID"), "position": ("position", 1, "ENTIER"),
                "taillefichier": ("length", 1, "ENTIER"), "finfichier": ("eof", 1, "BOOLEEN")}
     if op in builtin and name not in subprogram_var_param_indices:
@@ -1296,14 +1324,6 @@ def p_expression_call(p):
             file_error(p, f"{name} attend un fichier en premier argument et {count} argument(s) au total.")
             p[0] = ("None", result)
             return
-        if op == "ouvrir":
-            mode = args_exprs[2]
-            if mode.lower() in ("lecture", "ecriture", "miseajour", "ajout"):
-                args_exprs[2] = repr(mode)
-            elif args_types[2].upper() not in ("CHAINE", "CHAINE_TYPE"):
-                file_error(p, "Mode attendu : Lecture, Ecriture, MiseAJour ou Ajout.")
-            if args_types[1].upper() not in ("CHAINE", "CHAINE_TYPE"):
-                file_error(p, "Le nom du fichier doit être une chaîne.")
         if op == "pointer":
             if args_types[1].upper() not in ("ENTIER", "ENTIER_TYPE", "UNKNOWN"):
                 file_error(p, "Pointer attend un déplacement entier en octets.")
@@ -1321,7 +1341,10 @@ def p_expression_call(p):
     import re
     
     for idx, (arg_code, arg_type) in enumerate(zip(args_exprs, args_types)):
-        if idx in var_indices and re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', arg_code):
+        if idx in var_indices and arg_code.endswith("._get()") and scalar_reference(arg_code[:-7], arg_type):
+            # Forward the same reference when calling another procedure.
+            transformed_args.append(arg_code[:-7])
+        elif idx in var_indices and re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', arg_code):
             ref_var = f"_ref_{arg_code}"
             pre_exprs.append(f"({ref_var} := [{arg_code}])")
             transformed_args.append(f"(Pointer('{arg_code}', {ns}, base_var={ref_var}) if not isinstance({arg_code}, Pointer) else {arg_code})")
@@ -1778,7 +1801,9 @@ def p_statement_io_read(p):
             check_transfer(p, kind, t, reading=True)
             if find_variable(py_code)[1] in constants:
                 file_error(p, "Lecture impossible dans une constante.")
-            if py_code.endswith('._DEREF'):
+            if scalar_reference(py_code, var_type):
+                assign = f"{py_code}._set(_algo_value)"
+            elif py_code.endswith('._DEREF'):
                 assign = f"{py_code[:-7]}._set(_algo_value)"
             elif t.startswith('POINTEUR_') and py_code.isidentifier():
                 assign = f"{py_code}._assign(_algo_value)"
@@ -1790,8 +1815,8 @@ def p_statement_io_read(p):
             continue
         type_str = f"'{var_type}'"
         
-        if py_code.endswith('._DEREF'):
-            target = py_code[:-7]
+        if scalar_reference(py_code, var_type) or py_code.endswith('._DEREF'):
+            target = py_code[:-7] if py_code.endswith('._DEREF') else py_code
             block = f"{indent}{target}._set(_algo_read_typed({target}._get(), _algo_read(), {type_str}))"
         else:
             block = f"{indent}{py_code} = _algo_read_typed({py_code}, _algo_read(), {type_str})"
@@ -1926,7 +1951,11 @@ def p_expression_binop(p):
         p[0] = (f"{code1} {op} {code2}", type1 if 'POINTEUR' in str(type1) else type2)
         return
 
-    if op in ['+', '-', '*', '/', 'mod', 'div']:
+    if op.lower() in ['+', '-', '*', '/', 'mod', 'div']:
+        # Normalize declared numeric types for transfers without changing
+        # how existing programs choose real versus integer division.
+        if op != '/':
+            type1, type2 = type1.upper(), type2.upper()
         if type1 in ['ENTIER', 'REEL'] and type2 in ['ENTIER', 'REEL']:
             if type1 == 'REEL' or type2 == 'REEL':
                 res_type = 'REEL'
@@ -1936,7 +1965,7 @@ def p_expression_binop(p):
                     op = '//'
         # NOTE: String concatenation via + is NOT allowed.
         # Use Concat(s1, s2) function instead.
-    elif op in ['=', '<>', '<', '<=', '>', '>=', 'et', 'ou', 'non']:
+    elif op.lower() in ['=', '<>', '<', '<=', '>', '>=', 'et', 'ou', 'non']:
         res_type = 'BOOLEEN'
 
     op_lower = op.lower()
@@ -1977,11 +2006,18 @@ def p_expression_number(p):
     else:
         p[0] = (str(val), 'ENTIER')
 
+def scalar_reference(name, data_type):
+    return (name in current_subprogram_var_params and
+            data_type.upper() in ("ENTIER", "REEL", "BOOLEEN", "CARACTERE"))
+
+
 def p_expression_id(p):
     '''expression : ID'''
     var_name = p[1]
     var_type, _ = find_variable(var_name)
-    p[0] = (var_name, var_type)
+    # Read the value of a scalar Var parameter, keeping the reference for writes.
+    value = f"{var_name}._get()" if scalar_reference(var_name, var_type) else var_name
+    p[0] = (value, var_type)
 
 def p_expression_string(p):
     '''expression : STRING_LITERAL'''
@@ -2333,6 +2369,22 @@ def compile_algo(code, *, debug_lines=False):
     lexer.lineno = 1
     
     try:
+        # Check blanks before parsing so even a missing operator has a useful
+        # diagnostic. Use the lexer to skip markers in strings and comments.
+        if "__" in code:
+            import re
+            from compiler.lexer import find_column
+            lexer.input(code)
+            blanks = []
+            for token in lexer:
+                if token.type == "ID" and re.fullmatch(r"__[0-9]+__", token.value):
+                    blanks.append({"line": token.lineno, "column": find_column(code, token),
+                                   "message": f"Complétez la zone {token.value} avant l’exécution.",
+                                   "type": "Exercice", "error_code": "E2.exercice"})
+            clear_lexer_errors()
+            lexer.lineno = 1
+            if blanks:
+                return None, blanks
         parser.debug_lines = debug_lines
         result = parser.parse(code, lexer=lexer, tracking=debug_lines)
     except Exception as e:

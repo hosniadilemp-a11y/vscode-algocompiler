@@ -1,0 +1,47 @@
+// Chapitre 12 · Arbres binaires — Parcours infixe
+// La racine 8 a deux enfants, 3 et 12. Le nœud 5 est à droite de 3.
+// Visitez le sous-arbre gauche, la racine, puis le sous-arbre droit.
+// Résultat attendu → 3 5 8 12
+Type Noeud = Enregistrement
+Debut
+    cle : Entier;
+    gauche, droite : ^Noeud;
+Fin;
+
+Procedure Infixe(p : ^Noeud)
+Debut
+    Si p <> NIL Alors
+        Infixe(p->gauche);
+        Ecrire(p->cle);
+        Infixe(p->droite);
+    Fsi
+Fin;
+
+Algorithme ParcoursInfixe;
+Var
+    racine, petit, grand, milieu : ^Noeud;
+Debut
+    racine := Allouer(Taille(Noeud));
+    petit := Allouer(Taille(Noeud));
+    grand := Allouer(Taille(Noeud));
+    milieu := Allouer(Taille(Noeud));
+    racine->cle := 8;
+    racine->gauche := petit;
+    racine->droite := grand;
+    petit->cle := 3;
+    petit->gauche := NIL;
+    petit->droite := milieu;
+    grand->cle := 12;
+    grand->gauche := NIL;
+    grand->droite := NIL;
+    milieu->cle := 5;
+    milieu->gauche := NIL;
+    milieu->droite := NIL;
+
+    Infixe(racine);
+
+    Liberer(milieu);
+    Liberer(petit);
+    Liberer(grand);
+    Liberer(racine);
+Fin.

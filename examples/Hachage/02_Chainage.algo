@@ -1,0 +1,29 @@
+// Chapitre 15 · Hachage — Rechercher une clé par chaînage
+// Chaque case contient l’indice du premier élément de sa liste. Le tableau suivant relie les éléments.
+// Insérez en tête, puis cherchez 14 dans la liste qui commence par 19. La recherche retourne un indice dans cles.
+// Résultat attendu → 1
+Algorithme HachageParChainage;
+Var
+    tete[5], cles[4], suivant[4] : Entier;
+    i, indice, cible, p : Entier;
+Debut
+    Pour i := 0 a 4 Faire
+        tete[i] := -1;
+    FinPour;
+    cles[0] := 9;
+    cles[1] := 14;
+    cles[2] := 19;
+    cles[3] := 2;
+    Pour i := 0 a 3 Faire
+        indice := cles[i] Mod 5;
+        suivant[i] := tete[indice];
+        tete[indice] := i;
+    FinPour;
+
+    cible := 14;
+    p := tete[cible Mod 5];
+    TantQue (p <> -1) Et (cles[p] <> cible) Faire
+        p := suivant[p];
+    FinTantQue;
+    Ecrire(p);
+Fin.

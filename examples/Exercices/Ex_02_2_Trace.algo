@@ -1,0 +1,21 @@
+// 02 · Tableaux et matrices — Exercice 2 · Calculer la trace d’une matrice
+// Remplissez la matrice avec les entiers de 1 à 9, ligne par ligne.
+// Additionnez ensuite les éléments de la diagonale principale.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 15
+Algorithme TraceMatrice;
+Var
+    m[3][3] : Entier;
+    i, j, somme : Entier;
+Debut
+    Pour i := 0 a 2 Faire
+        Pour j := 0 a 2 Faire
+            m[i][j] := __1__;
+        FinPour;
+    FinPour;
+    somme := 0;
+    Pour i := 0 a 2 Faire
+        somme := somme + __2__;
+    FinPour;
+    Ecrire(somme);
+Fin.

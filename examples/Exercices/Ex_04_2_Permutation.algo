@@ -1,0 +1,23 @@
+// 04 · Fonctions et procédures — Exercice 2 · Permuter deux variables
+// Faites modifier les deux arguments par la procédure. Utilisez une variable temporaire
+// pour préserver la valeur du premier argument au cours de l’échange.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 7 4
+Procedure Echanger(Var a : Entier, __1__ b : Entier)
+Var
+    tmp : Entier;
+Debut
+    tmp := a;
+    a := b;
+    b := __2__;
+Fin;
+
+Algorithme Permutation;
+Var
+    x, y : Entier;
+Debut
+    x := 4;
+    y := 7;
+    Echanger(x, y);
+    Ecrire(x, y);
+Fin.

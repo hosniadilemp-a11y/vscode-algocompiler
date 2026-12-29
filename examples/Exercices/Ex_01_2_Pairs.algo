@@ -1,0 +1,17 @@
+// 01 · Les bases — Exercice 2 · Additionner les nombres pairs
+// Additionnez les entiers pairs de 1 à n inclus. Le total doit aussi convenir si n est impair.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 30
+Algorithme SommePaire;
+Var
+    n, i, somme : Entier;
+Debut
+    n := 10;
+    somme := 0;
+    Pour i := 1 a n Faire
+        Si __1__ Alors
+            somme := __2__;
+        Fsi
+    FinPour;
+    Ecrire(somme);
+Fin.

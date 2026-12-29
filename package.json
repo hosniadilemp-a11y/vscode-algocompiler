@@ -1,8 +1,8 @@
 {
   "name": "algocompiler",
   "displayName": "AlgoCompiler — Langage Algorithmique",
-  "description": "Écrivez et déboguez vos algorithmes en français. 64 exemples en 10 chapitres, fichiers binaires, mémoire et exécution locale.",
-  "version": "1.4.0",
+  "description": "Écrivez et déboguez vos algorithmes en français. 74 exemples et 30 exercices à compléter, fichiers binaires et exécution locale.",
+  "version": "1.5.0",
   "publisher": "algocompiler",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -102,8 +102,13 @@
         "icon": "$(debug-alt)"
       },
       {
+        "command": "algocompiler.nextBlank",
+        "title": "AlgoCompiler: Zone à compléter suivante",
+        "icon": "$(arrow-right)"
+      },
+      {
         "command": "algocompiler.openExample",
-        "title": "AlgoCompiler: Rechercher un exemple",
+        "title": "AlgoCompiler: Rechercher un exemple ou un exercice",
         "icon": "$(search)"
       },
       {
@@ -114,6 +119,11 @@
     ],
     "menus": {
       "editor/title": [
+        {
+          "when": "resourceLangId == algo && resourceFilename =~ /^Ex_[0-9]+_/",
+          "command": "algocompiler.nextBlank",
+          "group": "navigation@0"
+        },
         {
           "when": "resourceLangId == algo",
           "command": "algocompiler.run",
@@ -193,7 +203,7 @@
         },
         {
           "id": "algocompiler.examples",
-          "name": "Exemples · 10 chapitres",
+          "name": "Cours et exercices",
           "visibility": "visible"
         }
       ],

@@ -1,0 +1,27 @@
+// 15 · Hachage — Exercice 1 · Repérer les collisions
+// Chaque clé est rangée dans la case donnée par son reste modulo 5. Comptez les clés
+// qui arrivent dans une case déjà occupée. Une même case peut subir plusieurs collisions.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 2
+Algorithme Collisions;
+Var
+    effectif[5], cles[4] : Entier;
+    i, indice, nb : Entier;
+Debut
+    Pour i := 0 a 4 Faire
+        effectif[i] := 0;
+    FinPour;
+    cles[0] := 4;
+    cles[1] := 9;
+    cles[2] := 2;
+    cles[3] := 14;
+    nb := 0;
+    Pour i := 0 a 3 Faire
+        indice := __1__;
+        Si __2__ Alors
+            nb := nb + 1;
+        Fsi
+        effectif[indice] := effectif[indice] + 1;
+    FinPour;
+    Ecrire(nb);
+Fin.

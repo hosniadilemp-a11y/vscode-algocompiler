@@ -47,7 +47,7 @@ const KEYWORD_DOCS: Record<string, string> = {
     et: 'Opérateur logique ET (conjonction).',
     ou: 'Opérateur logique OU (disjonction).',
     non: 'Opérateur logique NON (négation).',
-    ouvrir: 'Ouvre un fichier binaire. `Ouvrir(f, "notes.bin", MiseAJour);`',
+    ouvrir: 'Ouvre un fichier binaire. `f := Ouvrir("notes.bin", Lecture);`',
     fermer: 'Valide les écritures puis ferme le fichier.',
     fichier: 'Suite de valeurs. `f : Fichier de Entier;` ou `f : Fichier;` pour mélanger les types.',
     pointer: 'Décalage relatif en octets. `Pointer(f, -Taille(Etudiant));` revient au début du dernier étudiant lu.',
@@ -86,7 +86,7 @@ const KEYWORDS = [
 const TYPES = ['Entier', 'Reel', 'Chaine', 'Booleen', 'Caractere', 'Fichier'];
 
 const BUILTINS: Array<{ name: string; snippet: string; detail: string }> = [
-    { name: 'Ouvrir', snippet: 'Ouvrir(${1:f}, "${2:notes.bin}", ${3|Lecture,Ecriture,MiseAJour,Ajout|});', detail: 'Ouvrir un fichier binaire' },
+    { name: 'Ouvrir', snippet: '${1:f} := Ouvrir("${2:notes.bin}", ${3|Lecture,Ecriture,MiseAJour,Ajout|});', detail: 'Ouvrir un fichier binaire' },
     { name: 'Fermer', snippet: 'Fermer(${1:f});', detail: 'Fermer le fichier' },
     { name: 'Pointer', snippet: 'Pointer(${1:f}, Taille(${2:Entier}));', detail: 'Décalage relatif en octets' },
     { name: 'Position', snippet: 'Position(${1:f})', detail: 'Position du curseur' },
@@ -225,9 +225,12 @@ export class AlgoCompletionProvider implements vscode.CompletionItemProvider {
             items.push(item);
         }
 
+        const afterAssignment = /(?::=|<-|=)\s*[a-z]*$/i.test(linePrefix);
         for (const b of BUILTINS) {
             const item = new vscode.CompletionItem(b.name, vscode.CompletionItemKind.Function);
-            item.insertText = new vscode.SnippetString(b.snippet);
+            item.insertText = new vscode.SnippetString(b.name === 'Ouvrir' && afterAssignment
+                ? 'Ouvrir("${1:notes.bin}", ${2|Lecture,Ecriture,MiseAJour,Ajout|});'
+                : b.snippet);
             item.detail = b.detail;
             const doc = KEYWORD_DOCS[b.name.toLowerCase()];
             if (doc) {

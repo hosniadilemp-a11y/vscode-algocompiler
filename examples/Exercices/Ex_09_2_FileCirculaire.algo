@@ -1,0 +1,21 @@
+// 09 · Piles et files — Exercice 2 · Parcourir une file circulaire
+// Les trois éléments occupent les cases 3, 0 et 1 d’une file de capacité 4.
+// Retirez les éléments dans l’ordre d’arrivée en revenant à la case 0 après la dernière case.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 7 8 9
+Algorithme FileCirculaire;
+Var
+    file[4] : Entier;
+    tete, nb : Entier;
+Debut
+    file[3] := 7;
+    file[0] := 8;
+    file[1] := 9;
+    tete := 3;
+    nb := 3;
+    TantQue nb > 0 Faire
+        Ecrire(__1__);
+        tete := __2__;
+        nb := nb - 1;
+    FinTantQue;
+Fin.

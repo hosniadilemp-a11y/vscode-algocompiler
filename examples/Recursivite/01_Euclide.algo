@@ -1,0 +1,17 @@
+// Chapitre 11 · Récursivité — PGCD par l’algorithme d’Euclide
+// À chaque appel, le deuxième entier diminue. Au reste nul, le premier est le PGCD.
+// Suivez les couples (84, 30), (30, 24), (24, 6) et (6, 0) dans le débogueur.
+// Résultat attendu → 6 17
+Fonction Pgcd(a : Entier, b : Entier) : Entier;
+Debut
+    Si b = 0 Alors
+        Retourner a;
+    Sinon
+        Retourner Pgcd(b, a Mod b);
+    Fsi
+Fin;
+
+Algorithme Euclide;
+Debut
+    Ecrire(Pgcd(84, 30), Pgcd(17, 0));
+Fin.

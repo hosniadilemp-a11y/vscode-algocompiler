@@ -1,0 +1,38 @@
+// 10 · Révision générale — Exercice 2 · Retrouver la meilleure fiche
+// Révision des structures et fichiers. Enregistrez chaque fiche puis recherchez la plus grande note.
+// Affichez le matricule de son titulaire et sa note. En cas d’égalité, gardez le premier.
+// Complétez les 2 zones numérotées puis exécutez le programme.
+// Résultat attendu → 102 17
+Algorithme MeilleureFiche;
+Type Fiche = Enregistrement
+Debut
+    id, note : Entier;
+Fin;
+Var
+    f : Fichier de Fiche;
+    e, meilleur : Fiche;
+    notes[3] : Entier;
+    i : Entier;
+Debut
+    notes[0] := 13;
+    notes[1] := 17;
+    notes[2] := 9;
+    f := Ouvrir("tp10_fiches.bin", Ecriture);
+    Pour i := 0 a 2 Faire
+        e.id := 101 + i;
+        e.note := notes[i];
+        __1__;
+    FinPour;
+    Fermer(f);
+
+    f := Ouvrir("tp10_fiches.bin", Lecture);
+    Lire(f, meilleur);
+    TantQue Non FinFichier(f) Faire
+        Lire(f, e);
+        Si __2__ Alors
+            meilleur := e;
+        Fsi
+    FinTantQue;
+    Fermer(f);
+    Ecrire(meilleur.id, meilleur.note);
+Fin.
