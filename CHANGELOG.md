@@ -6,6 +6,7 @@
 - La division `/` donne un réel. Utilisez `Div` pour obtenir le quotient entier. Les affectations de tableaux et d’enregistrements copient les valeurs tout en conservant les cibles des pointeurs.
 - Le compilateur signale notamment les noms inconnus, doublons, écritures dans une constante, erreurs d’indice, d’argument et de retour. Les erreurs d’exécution indiquent la ligne du programme Algo.
 - IntelliSense suit les portées, les champs imbriqués, les types et les modes de fichier. Aide aux paramètres, survol, définitions, références, plan du document, modèles de déclaration et corrections rapides.
+- Les paramètres par référence conservent leur cible dans les appels imbriqués et récursifs. Les écritures via un pointeur sur une variable locale mettent à jour sa valeur.
 - Le débogueur reconnaît les chemins courts sous Windows et les points d’arrêt sur une lecture binaire avec les versions anciennes de Python.
 - Trois exemples du cours ont été corrigés. Le budget d’exécution reste actif sans fichier de trace.
 

@@ -1,6 +1,6 @@
 import ply.yacc as yacc
 from compiler.lexer import tokens
-from compiler.semantics import BUILTINS, Checks, site
+from compiler.semantics import BUILTINS, Checks, site, slot
 
 checks = Checks()
 
@@ -88,14 +88,53 @@ def add_variable(p, name, type_name):
         checks.uninitialized.setdefault(scope_stack[-1], []).append(name)
 
 
+def aggregate(t):
+    return t in record_types or t.upper() == "CHAINE" or t.startswith(("TABLEAU_", "MATRICE_"))
+
+
+def owner_for(name):
+    if name in current_subprogram_var_params and aggregate(get_current_scope().get(name, "")):
+        return f"_algo_owner_{name}"
+    pending = "_algo_global_pending" if is_local_scope() and name not in get_current_scope() else "_algo_pending"
+    return f"({pending}, {name!r})"
+
+
 def mark_written(target):
-    """Clear the inspector flag for the first successful write to this variable."""
+    """Clear the original variable's flag on a successful write, including through Var."""
     name = target.split("[", 1)[0]
     if not name.isidentifier():
         return ""
-    if is_local_scope() and name not in get_current_scope():
-        return f"; _algo_global_pending.discard({name!r})"
-    return f"; _algo_pending.discard({name!r})"
+    if name in current_subprogram_var_params:
+        if aggregate(get_current_scope().get(name, "")):
+            return f"; _algo_owner_{name}[0].discard(_algo_owner_{name}[1])"
+        return ""  # Pointer._set handles scalar references.
+    pending = "_algo_global_pending" if is_local_scope() and name not in get_current_scope() else "_algo_pending"
+    return f"; {pending}.discard({name!r})"
+
+
+def address_of(name):
+    data_type, key = find_variable(name)
+    if scalar_reference(name, data_type):
+        return name
+    local = is_local_scope() and name in get_current_scope()
+    if local and data_type.upper() in ("ENTIER", "REEL", "BOOLEEN", "CARACTERE"):
+        checks.addressed.setdefault(scope_stack[-1], set()).add(name)
+    namespace = "locals()" if local else "globals()"
+    return f"Pointer({name!r}, {namespace}, alloc_name={key!r})"
+
+
+def local_accessors(scope):
+    # Python locals() can be a snapshot. Use closures for mutable local scalars.
+    names = sorted(checks.addressed.get(scope, ()))
+    if not names:
+        return ""
+    code = "    _algo_cells = {}\n"
+    for name in names:
+        code += (f"    def _algo_set_{name}(_algo_value):\n"
+                 f"        nonlocal {name}\n"
+                 f"        {name} = _algo_value\n"
+                 f"    _algo_cells[{name!r}] = (lambda: {name}, _algo_set_{name})\n")
+    return code
 
 
 def is_local_scope():
@@ -241,6 +280,18 @@ precedence = (
 
 # Pointer Class Definition to be embedded
 pointer_class_code = r'''
+class _AlgoSlot:
+    def __init__(self, data, key, owner):
+        self.data, self.key, self.owner = data, key, owner
+
+    def _get(self):
+        return self.data[self.key]
+
+    def _set(self, value):
+        self.data[self.key] = value
+        self.owner[0].discard(self.owner[1])
+
+
 class Pointer:
     def __init__(self, var_name=None, namespace=None, index=0, base_var=None, alloc_name=None):
         self.var_name = var_name
@@ -257,6 +308,9 @@ class Pointer:
         # Only after checking base_var do we apply the NIL check on var_name
         if self.var_name is None:
             raise ValueError("Cannot dereference NIL pointer")
+        cell = self.namespace.get("_algo_cells", {}).get(self.var_name)
+        if cell:
+            return cell[0]()
         if self.var_name in self.namespace:
             return self.namespace[self.var_name]
         elif self.var_name in globals():
@@ -291,7 +345,10 @@ class Pointer:
         else:
             if self.index != 0:
                  raise IndexError("Segmentation fault: Pointer arithmetic on scalar variable out of bounds")
-            if self.var_name in self.namespace:
+            cell = self.namespace.get("_algo_cells", {}).get(self.var_name)
+            if cell:
+                cell[1](value)
+            elif self.var_name in self.namespace:
                 self.namespace[self.var_name] = value
             else:
                 globals()[self.var_name] = value
@@ -1173,6 +1230,28 @@ def p_procedure_head(p):
     current_subprogram_type = 'procedure'
     p[0] = name
 
+def parameter_setup(name, param_list):
+    clone_stmts = ""
+    var_indices = set()
+    for idx, (param_name, param_type) in enumerate(param_list):
+        if param_name in current_subprogram_var_params and not param_type.startswith("FICHIER:"):
+            var_indices.add(idx)
+            if aggregate(param_type):
+                clone_stmts += (f"    if _b_isinstance({param_name}, tuple):\n"
+                                f"        {param_name}, _algo_owner_{param_name} = {param_name}\n"
+                                f"    else:\n"
+                                f"        _algo_owner_{param_name} = (_b_set(), {param_name!r})\n")
+        elif param_type in record_types or param_type.upper() == "CHAINE":
+            clone_stmts += f"    {param_name} = _algo_copy({param_name})\n"
+        if not param_type.startswith("FICHIER:") and ('POINTEUR' in param_type or param_type == 'POINTEUR' or param_type.startswith('^')) and param_name not in current_subprogram_var_params:
+            clone_stmts += (
+                f"    {param_name} = {param_name}._clone() if hasattr({param_name}, '_clone') "
+                f"else (Pointer(\"{param_name}\", locals(), index=0, base_var={param_name}) "
+                f"if _b_isinstance({param_name}, _b_list) else {param_name})\n"
+            )
+    return clone_stmts + local_accessors(name), var_indices
+
+
 def p_function_definition(p):
     '''function_definition : function_head parameter_list RPAREN COLON type SEMICOLON sub_program_body
                            | function_head parameter_list RPAREN COLON type sub_program_body'''
@@ -1186,17 +1265,7 @@ def p_function_definition(p):
     current_subprogram_type = None
     global current_subprogram_var_params
 
-    clone_stmts = ""
-    var_indices = set()
-    for idx, (param_name, param_type) in enumerate(param_list):
-        if param_name in current_subprogram_var_params and not param_type.startswith("FICHIER:"):
-            var_indices.add(idx)
-        if not param_type.startswith("FICHIER:") and ('POINTEUR' in param_type or param_type == 'POINTEUR' or param_type.startswith('^')) and param_name not in current_subprogram_var_params:
-            clone_stmts += (
-                f"    {param_name} = {param_name}._clone() if hasattr({param_name}, '_clone') "
-                f"else (Pointer(\"{param_name}\", locals(), index=0, base_var={param_name}) "
-                f"if _b_isinstance({param_name}, _b_list) else {param_name})\n"
-            )
+    clone_stmts, var_indices = parameter_setup(name, param_list)
             
     checks.procedure(p, name, param_list, var_indices, function_return_types.get(name), check_type_compatibility)
     subprogram_var_param_indices[name] = var_indices
@@ -1205,7 +1274,8 @@ def p_function_definition(p):
     global_vars = globals_modified_in_subprogram.get(name, set())
     global_stmt = f"    global {', '.join(global_vars)}\n" if global_vars else ""
     
-    p[0] = f"def {name}({params_code}):\n{global_stmt}{clone_stmts}{body_code}\n"
+    p[0] = (f"def {name}({params_code}):\n{global_stmt}{clone_stmts}{body_code}\n"
+            f"    raise ValueError('La fonction « {name} » se termine sans Retourner.')\n")
 
 def p_procedure_definition(p):
     '''procedure_definition : procedure_head parameter_list RPAREN SEMICOLON sub_program_body
@@ -1218,17 +1288,7 @@ def p_procedure_definition(p):
     current_subprogram_type = None
     global current_subprogram_var_params
 
-    clone_stmts = ""
-    var_indices = set()
-    for idx, (param_name, param_type) in enumerate(param_list):
-        if param_name in current_subprogram_var_params and not param_type.startswith("FICHIER:"):
-            var_indices.add(idx)
-        if not param_type.startswith("FICHIER:") and ('POINTEUR' in param_type or param_type == 'POINTEUR' or param_type.startswith('^')) and param_name not in current_subprogram_var_params:
-            clone_stmts += (
-                f"    {param_name} = {param_name}._clone() if hasattr({param_name}, '_clone') "
-                f"else (Pointer(\"{param_name}\", locals(), index=0, base_var={param_name}) "
-                f"if _b_isinstance({param_name}, _b_list) else {param_name})\n"
-            )
+    clone_stmts, var_indices = parameter_setup(name, param_list)
             
     checks.procedure(p, name, param_list, var_indices, function_return_types.get(name), check_type_compatibility)
     subprogram_var_param_indices[name] = var_indices
@@ -1339,7 +1399,7 @@ def p_sub_program_body_no_vars(p):
     '''sub_program_body : sub_program_body_start DEBUT statements FIN SEMICOLON'''
     stats_code = p[3]
     decrease_indent()
-    p[0] = f"{stats_code}"
+    p[0] = f"    _algo_pending = _b_set()\n{stats_code}"
 
 def p_statement_return(p):
     '''statement : RETOURNER expression SEMICOLON'''
@@ -1412,24 +1472,36 @@ def p_expression_call(p):
     var_indices = subprogram_var_param_indices.get(name, set())
     
     transformed_args = []
-    pre_exprs = []
-    post_exprs = []
-    
-    ns = "locals()" if is_local_scope() else "globals()"
-
+    if name not in checks.signatures and name != scope_stack[-1]:
+        checks.forwards.add(name)
+    params = checks.signatures.get(name, checks.prototypes.get(name, ([],)))[0]
+    # A recursive call is parsed before the closing Fin of its own definition.
+    if is_local_scope() and scope_stack[-1] == name:
+        params = list(get_current_scope().items())
+        var_indices = {i for i, (n, t) in enumerate(params)
+                       if n in current_subprogram_var_params and not t.startswith("FICHIER:")}
     for idx, (arg_code, arg_type) in enumerate(zip(args_exprs, args_types)):
-        if idx in var_indices and arg_code.endswith("._get()") and scalar_reference(arg_code[:-7], arg_type):
-            # Forward the same reference when calling another procedure.
+        if idx not in var_indices:
+            transformed_args.append(arg_code)
+            continue
+        expected = params[idx][1]
+        cell = slot(arg_code)
+        if aggregate(expected):
+            owner = owner_for(cell[0] if cell else arg_code)
+            transformed_args.append(f"({arg_code}, {owner})")
+        elif expected.startswith("POINTEUR_"):
+            transformed_args.append(arg_code)
+        elif arg_code.endswith("._get()") and scalar_reference(arg_code[:-7], arg_type):
             transformed_args.append(arg_code[:-7])
             args_exprs[idx] = arg_code[:-7]
-        elif idx in var_indices and arg_code.isidentifier():
-            ref_var = f"_ref_{arg_code}"
-            pre_exprs.append(f"({ref_var} := [{arg_code}])")
-            transformed_args.append(f"(Pointer('{arg_code}', {ns}, base_var={ref_var}) if not isinstance({arg_code}, Pointer) else {arg_code})")
-            post_exprs.append(f"({arg_code} := {ref_var}[0] if not isinstance({arg_code}, Pointer) else {arg_code})")
+        elif cell:
+            root, base, key = cell
+            transformed_args.append(f"_AlgoSlot({base}, {key}, {owner_for(root)})")
+        elif arg_code.isidentifier():
+            transformed_args.append(address_of(arg_code))
         else:
             transformed_args.append(arg_code)
-            
+
     lower_name = name.lower()
     target = BUILTINS[lower_name][0] if lower_name in BUILTINS and name not in subprogram_var_param_indices else name
     call_code = f"{target}({', '.join(transformed_args)})"
@@ -1457,11 +1529,7 @@ def p_expression_call(p):
     else:
         ret_type = function_return_types.get(name, 'UNKNOWN')
     
-    if pre_exprs:
-        full_tuple = f"({', '.join(pre_exprs)}, {call_code}, {', '.join(post_exprs)})[{len(pre_exprs)}]"
-        p[0] = (full_tuple, ret_type)
-    else:
-        p[0] = (call_code, ret_type)
+    p[0] = (call_code, ret_type)
 
 def p_argument_list_empty(p):
     '''argument_list : '''
@@ -1741,7 +1809,11 @@ def p_statement_assign(p):
                     current_subprogram_var_params is not None and 
                     var_name in current_subprogram_var_params)
     
-    if is_var_param:
+    if is_var_param and var_type in record_types:
+        p[0] = f"{get_indent()}{var_name}.update(_algo_copy({expr_code}))"
+    elif is_var_param and var_type.startswith(("MATRICE_", "TABLEAU_")):
+        p[0] = f"{get_indent()}{var_name}[:] = _algo_copy({expr_code})"
+    elif is_var_param:
         val_expr = f"_b_int({expr_code})" if var_type.upper() == 'ENTIER' else f"{expr_code}"
         p[0] = f"{get_indent()}if hasattr({var_name}, '_set'):\n{get_indent()}    {var_name}._set({val_expr})\n{get_indent()}else:\n{get_indent()}    {var_name} = {val_expr}"
     elif var_type.upper() == 'REEL' and expr_type.upper() == 'ENTIER':
@@ -1934,6 +2006,8 @@ def p_statement_io_read(p):
                 assign = f"{py_code[:-7]}._set(_algo_value)"
             elif t.startswith('POINTEUR_') and py_code.isidentifier():
                 assign = f"{py_code}._assign(_algo_value)"
+            elif py_code in current_subprogram_var_params and t in record_types:
+                assign = f"{py_code}.update(_algo_value)"
             elif t.startswith(('TABLEAU_', 'MATRICE_')) and py_code.isidentifier():
                 assign = f"{py_code}[:] = _algo_value"
             else:
@@ -2014,8 +2088,16 @@ def p_statement_for(p):
     end_expr = p[6][0]
     if is_local_scope() and p[2] not in get_current_scope():
         globals_modified_in_subprogram[scope_stack[-1]].add(p[2])
-    flag = mark_written(p[2])[2:]
-    p[0] = f"{get_indent()}for {p[2]} in _b_range(_b_int({start_expr}), _b_int({end_expr}) + 1):\n{get_indent()}    {flag}\n{p[9]}"
+    counter = p[2]
+    kind, _ = find_variable(counter)
+    if any(t.upper() not in ("ENTIER", "UNKNOWN") for t in (kind, p[4][1], p[6][1])):
+        checks.error(site(p, 2), "E3.entiers", "Le compteur et les bornes de Pour doivent être entiers.")
+    if scalar_reference(counter, kind):
+        counter = "_algo_for_" + p[2]
+        flag = f"{p[2]}._set({counter})"
+    else:
+        flag = mark_written(p[2])[2:] or "pass"
+    p[0] = f"{get_indent()}for {counter} in _b_range(_b_int({start_expr}), _b_int({end_expr}) + 1):\n{get_indent()}    {flag}\n{p[9]}"
 
 def p_condition(p):
     '''condition : expression'''
@@ -2168,9 +2250,7 @@ def p_expression_address(p):
     checks.use(p, scope_stack[-1], 2, write=True)
     var_name = p[2]
     var_type, _ = find_variable(var_name)
-    ns = "locals()" if is_local_scope() else "globals()"
-    alloc_name = f"{scope_stack[-1]}.{var_name}" if is_local_scope() else var_name
-    p[0] = (f"Pointer(\"{var_name}\", {ns}, alloc_name=\"{alloc_name}\")", f"POINTEUR_{var_type}")
+    p[0] = (address_of(var_name), f"POINTEUR_{var_type}")
 
 def p_expression_address_array(p):
     '''expression : AMPERSAND ID LBRACKET expression RBRACKET'''
@@ -2307,6 +2387,8 @@ def p_expression_array_access(p):
     base_code, base_type = p[1]
     idx_code = index_code(p, 3)
     elem_type = 'UNKNOWN'
+    if not base_type.startswith(("TABLEAU_", "MATRICE_", "POINTEUR_")) and base_type.upper() not in ("CHAINE", "UNKNOWN"):
+        checks.error(site(p, 2), "E3.indice", "Cette valeur ne possède pas d’indice.")
     if base_type.startswith('TABLEAU_'):
         elem_type = _extract_array_element_type(base_type)
         p[0] = (f"{base_code}[{idx_code}]", elem_type)
@@ -2349,6 +2431,10 @@ def p_statement_assign_array(p):
     val_code = p[6][0]
     val_type = p[6][1]
     
+    if var_type.startswith("MATRICE_") and not var_type.upper().startswith("MATRICE_CHAINE_"):
+        checks.error(site(p, 2), "E3.indice", "Précisez les deux indices de la matrice.")
+    elif not var_type.startswith(("TABLEAU_", "MATRICE_", "POINTEUR_")) and var_type.upper() not in ("CHAINE", "UNKNOWN"):
+        checks.error(site(p, 2), "E3.indice", "Cette valeur ne possède pas d’indice.")
     if var_type.startswith('TABLEAU_'):
         check_element(p, 6, _extract_array_element_type(var_type), val_type)
     elif var_type.upper() == 'CHAINE' and val_type != 'CHAINE':
@@ -2487,7 +2573,7 @@ def p_statement_error(p):
 # Build the parser
 parser = yacc.yacc(debug=False, write_tables=False)
 
-def compile_algo(code, *, debug_lines=False):
+def compile_algo(code, *, debug_lines=False, _prototypes=None):
     global indent_level, symbol_table, scope_stack, parser_errors, current_subprogram_type, function_return_types, subprogram_var_param_indices, current_subprogram_var_params
     indent_level = 0
     symbol_table = {'global': {}}
@@ -2508,7 +2594,12 @@ def compile_algo(code, *, debug_lines=False):
     clear_lexer_errors()
     lexer.lineno = 1
     global checks
-    checks = Checks()
+    checks = Checks(_prototypes)
+    if _prototypes:
+        for name, (_, refs, result) in _prototypes.items():
+            subprogram_var_param_indices[name] = refs
+            if result:
+                function_return_types[name] = result
 
     try:
         # Check blanks before parsing so even a missing operator has a useful
@@ -2533,6 +2624,10 @@ def compile_algo(code, *, debug_lines=False):
         return None, [{"line": 0, "column": 0, "message": str(e), "type": "Critical Error"}]
     
     all_errors = get_lexer_errors() + parser_errors
+    # A later declaration can change how an earlier call passes a Var argument.
+    # Rebuild only programs containing such forward calls, never more than once.
+    if not all_errors and _prototypes is None and checks.forwards.intersection(checks.signatures):
+        return compile_algo(code, debug_lines=debug_lines, _prototypes=checks.signatures)
     if not all_errors:
         all_errors = checks.finish(symbol_table, record_types, constants, check_type_compatibility)
     return result, all_errors

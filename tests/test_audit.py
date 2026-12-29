@@ -165,3 +165,66 @@ Var a[2], b[2]:Point; n:Entier;""",
         source = program("Var n, t[2]:Entier; r:Reel;",
             "t[0]:=3; t[1]:=7; n:=Min(t); r:=2; Lire(r); Ecrire(n,MAX(t),r);")
         self.assertEqual(self.evaluate(source, stdin="3.5")[0], "3 7 3.5")
+
+    def test_reference_slots_and_local_addresses(self):
+        source = program("""Type Cellule = Enregistrement n:Entier; Fin;
+Var t[4]:Entier; m[2][2]:Entier; e:Cellule; g:Entier;
+Procedure Init(Var x:Entier) Debut x:=12; Fin;
+Procedure Transfert(Var arg:Entier) Debut Init(arg); Fin;
+Procedure Locale()
+Var x:Entier; p:^Entier;
+Debut
+    p:=&x; p^:=5; Ecrire(x); x:=6; Ecrire(p^);
+    Init(x); Ecrire(x); Init(g);
+Fin;""", "Transfert(t[1]); Init(m[0][1]); Init(e.n); Locale(); Ecrire(t[1],m[0][1],e.n,g);")
+        out, env = self.evaluate(source)
+        self.assertEqual(out, "5 6 12 12 12 12 12")
+        self.assertFalse(env["_algo_pending"])
+
+    def test_reference_containers_and_record_copy(self):
+        source = program("""Type Cellule = Enregistrement n:Entier; Fin;
+Var t[3]:Entier; chaineTest[10]:Chaine; e:Cellule;
+Procedure Init(Var tab[3]:Entier, Var mot[10]:Chaine, Var cellule:Cellule)
+Debut tab[1]:=5; mot:="ok"; cellule.n:=8; Fin;
+Procedure Copie(val:Cellule, message[10]:Chaine)
+Debut val.n:=20; message:="autre"; Fin;""",
+                         "Init(t,chaineTest,e); Copie(e,chaineTest); Ecrire(t[1],chaineTest,e.n);")
+        out, env = self.evaluate(source)
+        self.assertEqual(out, "5 ok 8")
+        self.assertFalse(env["_algo_pending"])
+
+    def test_recursive_reference_parameter(self):
+        source = program("""Var n:Entier;
+Procedure Descendre(Var x:Entier)
+Debut Si x>0 Alors x:=x-1; Descendre(x); Fsi Fin;""",
+                         "n:=3; Descendre(n); Ecrire(n);")
+        self.assertEqual(self.evaluate(source)[0], "0")
+
+    def test_forward_call_and_reference_counter(self):
+        source = program("""Var n:Entier;
+Procedure Demo() Debut Initialiser(n); Fin;
+Procedure Initialiser(Var compteur:Entier)
+Debut Pour compteur:=1 a 3 Faire Ecrire(compteur); FinPour; Fin;""",
+                         "Demo(); Ecrire(n);")
+        self.assertEqual(self.evaluate(source)[0], "1 2 3 3")
+        self.assertTrue(_compile_source(program("Var i:Reel;", "Pour i:=1 a 4 Faire Ecrire(i); FinPour;"))[1])
+
+    def test_incomplete_return_and_nil_diagnostic(self):
+        for decl, body, code in [
+            ("Fonction F(n:Entier):Entier; Debut Si n>0 Alors Retourner 1; Fsi Fin;",
+             "Ecrire(F(0));", "E5.retour"),
+            ("Var p:^Entier;", "Ecrire(p^);", "E4.6")
+        ]:
+            status, _, err, _ = self.execute(program(decl, body))
+            self.assertEqual(status, 1)
+            self.assertIn(code, err)
+
+    def test_invalid_references_and_indices(self):
+        for decl, body in [
+            ("Var x:Entier;", "Ecrire(x[0]);"),
+            ("Var m[2][2]:Entier;", "m[0]:=5;"),
+            ("Var _algo_pending:Entier;", "_algo_pending:=5;"),
+            ("Var t[2]:Entier; Procedure Init(Var x:Entier) Debut x:=0; Fin;", "Init(5+t[1]);")
+        ]:
+            with self.subTest(decl=decl):
+                self.assertTrue(_compile_source(program(decl, body))[1])

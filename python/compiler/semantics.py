@@ -4,6 +4,7 @@ Store source positions, never PLY production objects. Subprograms may occur
 before the main declarations, so unresolved names are checked after parsing.
 """
 from difflib import get_close_matches
+import ast
 import keyword
 
 from compiler.debugger import format_declared_type
@@ -25,8 +26,31 @@ def suggestion(name, choices):
     return f" Vouliez-vous écrire « {matches[0]} » ?" if matches else ""
 
 
+def slot(code):
+    """Recognize an indexed lvalue, including a field or a matrix cell."""
+    if not code.endswith("]"):
+        return None
+    try:
+        node = ast.parse(code, mode="eval").body
+    except SyntaxError:
+        return None
+    if not isinstance(node, ast.Subscript):
+        return None
+    root = node
+    while isinstance(root, ast.Subscript):
+        root = root.value
+    if not isinstance(root, ast.Name):
+        return None
+    key = node.slice
+    if isinstance(key, getattr(ast, "Index", ())):  # Python 3.8
+        key = key.value
+    return root.id, ast.get_source_segment(code, node.value), ast.get_source_segment(code, key)
+
+
 class Checks:
-    def __init__(self):
+    def __init__(self, prototypes=None):
+        self.prototypes = prototypes or {}
+        self.forwards = set()
         self.errors = []
         self.uses = []
         self.types = []
@@ -35,6 +59,7 @@ class Checks:
         self.returns = {}
         self.modes = set()
         self.uninitialized = {}
+        self.addressed = {}
 
     def error(self, where, code, message):
         self.errors.append(dict(line=where[0], column=where[1], type="Semantic Error",
@@ -43,7 +68,7 @@ class Checks:
     def declare(self, p, idx, name, table):
         if name in table:
             self.error(site(p, idx), "E3.doublon", f"« {name} » est déjà déclaré dans cette portée.")
-        if keyword.iskeyword(name):
+        if keyword.iskeyword(name) or name.startswith(("_algo_", "_b_", "_ref_", "_tmp_")) or name in ("Pointer", "__builtins__"):
             self.error(site(p, idx), "E3.nom", f"Le nom « {name} » est réservé. Choisissez un autre nom.")
 
     def use(self, p, scope, idx=1, write=False):
@@ -84,9 +109,11 @@ class Checks:
                     # Records selected from an array and explicit pointer addresses
                     # are mutable references in the course's calling convention.
                     address = expected.startswith("POINTEUR_") and arg.startswith("Pointer(")
-                    record = expected in records and arg.endswith("]")
+                    cell = slot(arg) if by_ref else None
+                    if cell and cell[0] in constants and (scope == "global" or cell[0] not in symbols.get(scope, {})):
+                        constant = True
                     variable = arg.isidentifier() and arg not in ("True", "False", "None")
-                    if by_ref and (constant or not (variable or address or record)):
+                    if by_ref and (constant or not (variable or address or cell)):
                         self.error(where, "E5.var", f"« {name} » attend une variable modifiable pour Var {param}.")
                     elif (expected.startswith("TABLEAU_") and actual.startswith("TABLEAU_")
                           and expected.rsplit("_", 1)[0].upper() == actual.rsplit("_", 1)[0].upper()):

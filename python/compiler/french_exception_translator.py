@@ -139,6 +139,10 @@ def translate_exception(exc, py_code="", algo_code="", include_lineno=False):
         else:
             return f"{prefix}[E3.2] Incompatibilité de types dans l'instruction."
     elif isinstance(exc, ValueError):
+        if "sans Retourner" in raw_msg:
+            return f"{prefix}[E5.retour] {clean_detail}"
+        if "NIL" in raw_msg:
+            return f"{prefix}[E4.6] Affectez une adresse au pointeur avant de le déréférencer."
         if "Type mismatch" in raw_msg:
             return f"{prefix}[E3.2] {clean_detail}"
         return f"{prefix}[E3.2] Valeur incorrecte fournie à l'instruction."
